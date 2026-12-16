@@ -1,3 +1,4 @@
+import {visibility} from './visibility.js'
 import {difficulties} from './rivals.js'
 import {career,levels,starRow,tour} from './career.js'
 import {soundtrack} from './audio.js'
@@ -359,6 +360,7 @@ resize();onresize=resize
 // Both passes observe the same transforms. Only visibility and camera
 // change between draws, so update the hierarchy once after posing the proxy.
 scene.matrixWorldAutoUpdate=false
+const prepareViews=visibility(scene)
 const normal=V(),contact=V(),mirrorTarget=V()
 function render(dt){
  let p=modelSync(),garage=mode==='garage',under=city.update(t,garage?bay:body,wet)
@@ -394,6 +396,7 @@ function render(dt){
  mirrorTarget.set(0,0,-1).applyQuaternion(cam.quaternion).reflect(normal).add(mirror.position)
  mirror.lookAt(mirrorTarget)
  if(mirror.view?.enabled){mirror.view.offsetY*=-1;mirror.updateProjectionMatrix()}
+ const clipped=prepareViews(cam,mirror,reflection,garage)
  pavilion.visible=podium.visible=false;surface.visible=false
  city.fine.visible=city.details.visible=city.garden.visible=false
  const {proxy,shell}=player
@@ -402,7 +405,9 @@ function render(dt){
   proxy.visible=true;shell.visible=false
  }
  scene.updateMatrixWorld()
+ if(clipped)renderer.setScissorTest(true)
  renderer.setRenderTarget(reflection);renderer.render(scene,mirror)
+ if(clipped)renderer.setScissorTest(false)
  proxy.visible=false;shell.visible=true
  city.fine.visible=city.details.visible=city.garden.visible=true
  pavilion.visible=podium.visible=garage;surface.visible=true;renderer.setRenderTarget(null);renderer.render(scene,cam)
@@ -568,18 +573,27 @@ dial.width=dial.height=460
   if(j%10===0){c.font='italic bold 26px Arial';c.fillText(j*5,155*cos(a),155*sin(a)+8)}
  }
 }
-function hud(){
- $('hint').hidden=started;$('ward').textContent=zone()
- drawMap($('mini'))
- let v=Math.round(abs(body.v)*3.6),c=$('gauge').getContext('2d')
+let lastSpeed,lastGear,lastBoost
+function drawGauge(){
+ const v=Math.round(abs(body.v)*3.6),gear=body.v<0?'R':'G'+body.gear
+ if(v===lastSpeed&&gear===lastGear&&body.boost===lastBoost)return
+ lastSpeed=v;lastGear=gear;lastBoost=body.boost
+ const c=$('gauge').getContext('2d')
  c.setTransform(1,0,0,1,230,230);c.clearRect(-230,-230,460,460);c.fillStyle='#fff';c.textAlign='center'
  c.drawImage(dial,-230,-230)
  c.save();c.rotate(PI*(.776+.0048*min(300,v)));c.beginPath();c.moveTo(-7,-9);c.lineTo(193,0);c.lineTo(-7,9);c.fillStyle='#c5ff04';c.shadowColor='#bcff04';c.shadowBlur=16;c.fill();c.restore()
  c.beginPath();c.arc(0,0,10,0,TAU);c.fill()
  c.font='italic 1000 98px Arial';c.fillText(v,0,107);c.font='italic bold 31px Arial';c.fillText('km/h',0,146)
- c.fillStyle='#bbff4a';c.fillText(body.v<0?'R':'G'+body.gear,0,-55)
+ c.fillStyle='#bbff4a';c.fillText(gear,0,-55)
  c.lineWidth=13
  for(let [n,col] of [[1,'#003960'],[body.boost,'#76ffff']]){c.beginPath();c.arc(0,0,196,.308*PI,(.308+n*.384)*PI);c.strokeStyle=col;c.stroke()}
+}
+function label(node,value){
+ if(node.textContent!==String(value))node.textContent=value
+}
+function hud(){
+ $('hint').hidden=started;label($('ward'),zone())
+ drawMap($('mini'));drawGauge()
  const slot=$('power'),kind=body.active||body.item,place=$('place')
  slot.hidden=!kind
  if(kind){
@@ -588,7 +602,7 @@ function hud(){
    slot.dataset.kind=kind;slot.style.setProperty('--glow',data.color)
    slot.firstElementChild.textContent=data.name
   }
-  slot.lastElementChild.textContent=body.active?body.remaining.toFixed(1)+' s':'E / Tap · '+data.hint
+  label(slot.lastElementChild,body.active?body.remaining.toFixed(1)+' s':'E / Tap · '+data.hint)
  }
  place.hidden=$('stats').hidden=!race
  if(race&&place.dataset.rank!==String(race.rank)){
@@ -628,7 +642,7 @@ function hud(){
   else if(race.elapsed<1)notice='Go!'
   else if(remain<160)notice='Finish　'+Math.ceil(remain)+' m'
  }
- $('notice').hidden=!notice;$('notice').textContent=notice
+ $('notice').hidden=!notice;label($('notice'),notice)
 }
 function atmosphere(dt){
  let target=skyMode===1?.09:skyMode===2?1:.09+.91*clamp((.04-cos((t-12)*TAU/146))*2.5,0,1)
@@ -710,7 +724,7 @@ function frame(now){
   if(!mode)for(let rem=dt;rem>0&&!mode;rem-=step)tick(min(rem,step))
   atmosphere(dt);render(dt);if(!mode)hud()
   if(!mode||mode==='finish')radio.update(body,input,race?race.ai:pacers,wet,mode==='finish')
-  $('loader').hidden=true
+  if(!$('loader').hidden)$('loader').hidden=true
  }
  requestAnimationFrame(frame)
 }

@@ -32,7 +32,7 @@ export function landscape({world,details,assets,grid,pt,combine,copies,template,
   mesh(deck,new T.CylinderGeometry(2.24,1.37,h,10),chrome,a.x,a.y-h/2-1,a.z)
   rod(deck,white,pt(s,-9,-1.33),pt(s,9,-1.33),1.45)
  }
- combine(deck)
+ combine(deck,true)
  // Small patches follow only one bank at a time, leaving views across the water.
  for(let j=0;j<24;j++){
   if((dusk?[0,2,6,8,10,12,14,15,18,20,21]:[2,6,9,12,13,15,18,23]).includes(j))continue
@@ -90,7 +90,7 @@ export function landscape({world,details,assets,grid,pt,combine,copies,template,
    }
    for(let side of [0,1])halo(world,glow,...at(.08+side*.84,0).toArray(),3)
   }
-  combine(ribs)
+  combine(ribs,true)
  }
  if(!dusk){
   copies(world,new T.CylinderGeometry(.55,1,1,7),pbr(0x5c442c),trees,135)
@@ -174,7 +174,7 @@ export function landscape({world,details,assets,grid,pt,combine,copies,template,
      return V(x+d*cos(t),v*(h+6)-3,z+d*sin(t))
     }),waterfall)
    }
-   combine(cliff)
+   combine(cliff,true)
   }
   for(let i=0;i<18;i++){
    const x=i<3?[-18,20,67][i]:280+rand()*830-415,z=i<3?-266-i*38:80+rand()*830-415
@@ -209,7 +209,7 @@ export function landscape({world,details,assets,grid,pt,combine,copies,template,
     for(let k of [.33,.68,1])mesh(block,new T.CylinderGeometry(w*(1.02-.18*k),w*(1.02-.18*k),.81,16),tint,px,h*k,pz)
     if(j%3===0)rod(block,tint,V(px,h,pz),V(px,h+12,pz),.38)
    }
-   combine(block)
+   combine(block,true)
   }
   for(const [x,z,rot] of [[58,-157,-.36],[551,234,2.12]]){
    const base=group(world);base.position.set(x,0,z);base.rotation.y=rot
@@ -235,7 +235,7 @@ export function landscape({world,details,assets,grid,pt,combine,copies,template,
     rod(docks,i%2?lime:aqua,V(x,.5,z-26+i*13),V(x,5,z-26+i*13),.29)
    }
   }
-  combine(docks)
+  combine(docks,true)
   const lamps=group(world)
   for(let s=0;s<L;s+=15){
    const side=s%30?1:-1,p=pt(s,side*10.5,6.1)
@@ -243,7 +243,7 @@ export function landscape({world,details,assets,grid,pt,combine,copies,template,
    rod(lamps,side>0?lime:aqua,p,pt(s,side*8,6.13),.25)
    halo(details,glow,...p.toArray(),3.6)
   }
-  combine(lamps)
+  combine(lamps,true)
  }
  return t=>{
   rotors.forEach((o,i)=>o.rotation.z=t*.53+i)

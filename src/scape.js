@@ -45,9 +45,10 @@ function copies(parent,g,m,list,size){
   o.setMatrixAt(i,dummy.matrix)
   if(col)o.setColorAt(i,new T.Color(col))
  })
+ o.userData.staticBatch=!parent.userData.moving
  parent.add(o);return o
 }
-function combine(parent){
+function combine(parent,staticBatch=false){
  let map=new Map()
  for(let o of parent.children){
   o.updateMatrix()
@@ -56,7 +57,7 @@ function combine(parent){
   map.get(o.material).push(g)
  }
  parent.clear()
- for(let [m,list] of map)mesh(parent,mergeGeometries(list),m)
+ for(let [m,list] of map)mesh(parent,mergeGeometries(list),m).userData.staticBatch=staticBatch
 }
 export function scape(scene,assets,distant){
  const time=uniform(0),wet=uniform(.6),deep=uniform(0),grain=woven()
@@ -122,7 +123,7 @@ export function scape(scene,assets,distant){
  const spec=grit.pow(6).mul(patch).mul(.54)
 
  asphalt.colorNode=mix(road,refl,shine).add(spec).mul(shadows.mul(-.81).add(1)).add(wave.pow(2).mul(deep).mul(vec3(.135,.32,.44)).mul(dapples))
- mesh(surface,grid(6,1640,(u,v)=>pt(v*L,u*20-10)),asphalt)
+ mesh(surface,grid(6,1640,(u,v)=>pt(v*L,u*20-10)),asphalt).userData.pavement=true
  const extension=[]
  for(let [a,b] of forks){
   const g=grid(5,b-a,(u,v)=>{
@@ -136,7 +137,7 @@ export function scape(scene,assets,distant){
   }
   extension.push(g)
  }
- if(extension.length)mesh(surface,mergeGeometries(extension),asphalt)
+ if(extension.length)mesh(surface,mergeGeometries(extension),asphalt).userData.pavement=true
  const kerbMap=texture(64,256,c=>{
   for(let i=0;i<4;i++){
    c.fillStyle=['#0084e3','#faffff','#9ddc00','#faffff'][i];c.fillRect(0,i*64,64,64)
@@ -168,7 +169,7 @@ export function scape(scene,assets,distant){
   border(j,b-(j-a),()=>-10,-1)
   border(j,b-(j-a),s=>offset(s)+10,1)
  }
- combine(edge)
+ combine(edge,true)
  const accelerator=flat(0xffffff,{side:T.DoubleSide,map:texture(256,512,c=>{
   c.fillStyle='#0089cf';c.fillRect(0,0,256,512)
   for(let j=0;j<4;j++){
@@ -209,7 +210,7 @@ export function scape(scene,assets,distant){
    }
   }
  }
- combine(rail)
+ combine(rail,true)
  const badge=flat(0xffffff,{map:texture(1024,192,c=>{
   let g=c.createLinearGradient(0,0,0,192)
   for(let [k,v] of [[0,'#dfffff'],[.35,'#009ad6'],[.5,'#005299'],[1,'#0ecbea']])g.addColorStop(k,v)
@@ -224,7 +225,7 @@ export function scape(scene,assets,distant){
   face(branding,badge,...p.toArray(),6.9,1.29,-position(s).h-1.34)
   for(let j of [-2,2])rod(branding,chrome,pt(s+j,10.5),pt(s+j,10.5,1.75),.09)
  }
- combine(branding)
+ combine(branding,true)
  const ocean=new T.MeshBasicNodeMaterial({side:T.DoubleSide})
  const ripple=sample(grain,positionWorld.xz.mul(vec2(.009,.043)).add(time.mul(.0018))).rg
  ocean.colorNode=mix(vec3(.002,.176,.595),vec3(.003,.88,.841),ripple.x).add(wave.mul(.31)).add(ripple.y.pow(7).mul(4.4))
@@ -301,10 +302,10 @@ export function scape(scene,assets,distant){
    const o=mesh(spans.get(key),new T.TorusGeometry(r,w,7,42,PI),m,q.x,q.y,q.z);o.rotation.y=-q.h
   }
  }
- for(const span of spans.values())combine(span)
+ for(const span of spans.values())combine(span,true)
  const shell=flat(0x60faff,{transparent:true,opacity:.033,depthWrite:false,side:T.DoubleSide})
  for(let [a,b] of [[0,76],[76,190],[190,304],[304,380]]){
-  mesh(a===0||b===380?portals:submerged,grid(40,b-a,(u,v)=>pt(758+(a+v*(b-a))*750/380,10.48*cos(u*PI),10.5*sin(u*PI))),shell)
+  mesh(a===0||b===380?portals:submerged,grid(40,b-a,(u,v)=>pt(758+(a+v*(b-a))*750/380,10.48*cos(u*PI),10.5*sin(u*PI))),shell).userData.staticBatch=true
  }
  // Photoresponsive layers of cumulus built from lit clusters at different depths.
  const clouds=[]
@@ -449,7 +450,7 @@ export function scape(scene,assets,distant){
    for(let x of [offset(s)-13,14])rod(boulevard,chrome,pt(s,x,-7),pt(s,x,18),1.73)
   }
  }
- combine(boulevard)
+ combine(boulevard,true)
  template('Palm',rooftops,world)
  towers.forEach((a,i)=>template('Atrium'+i,a,world));template('Terrace',caps,world)
  // Ground shadows baked from the actual grove and building positions.
@@ -527,7 +528,7 @@ export function scape(scene,assets,distant){
    }
   }
  }
- combine(pylons)
+ combine(pylons,true)
  const bridge=group(world)
  for(let x of [-172,-71]){
   for(let s of [-1,1]){
@@ -540,7 +541,7 @@ export function scape(scene,assets,distant){
  for(let i=-3;i<=4;i++)if(i!==4&&i!==3)box(bridge,white,39+i*49,5.2,-187,1.86,21,2.58)
  box(bridge,white,47,15,-187,440,1.22,4.9)
  box(bridge,cyan,47,15,-184.5,440,.29,.18)
- combine(bridge)
+ combine(bridge,true)
  const train=group(world)
  for(let j=0;j<7;j++){
   box(train,white,j*13,17.47,-187,12.86,3.69,3.7)
@@ -562,7 +563,7 @@ export function scape(scene,assets,distant){
   for(let k=0;k<8;k++)halo(world,spray,x-7+k*2,-1+sin(k*7),-180,13,6+2*cos(k))
   for(let k=0;k<11;k++)oval(cliffs,white,x-6+1.29*k,-2,-181,1.65,.7+rand(),1.69)
  }
- combine(cliffs)
+ combine(cliffs,true)
  const dolphins=[],rays=[],schools=[],kelp=[],stone=[],fans=[],coral=[],colonies=[[],[],[]]
  for(let i=0;i<3;i++)dolphins.push(stamp(world,assets.getObjectByName('Dolphin'),[-16-i*3,0,-29-i*3],1.42,-1.21))
  const floor=mesh(reef,new T.PlaneGeometry(1150,1180),pbr(0x137888),402,-30,61);floor.rotation.x=-PI/2
@@ -624,7 +625,7 @@ export function scape(scene,assets,distant){
   for(let key of ['Ray','FinL','FinR'])stamp(p,assets.getObjectByName(key),[0,0,0],1.95)
   rays.push({s,p})
   for(let side of [-1,1]){
-   let q=group(reef)
+   let q=group(reef);q.userData.moving=true
    template('Fish',Array.from({length:27},()=>[V(rand()*3,rand()*5,rand()*12),.66,.66,.66,0]),q)
    schools.push({s,q,side})
   }

@@ -58,7 +58,7 @@ export function gardens({world,details,grid,pt,combine,copies,template,white,chr
    }
   }
  }
- combine(islands)
+ combine(islands,true)
  const piers=group(world)
  for(let s=0;s<L;s+=20){
   const high=pt(s,0,-.25)
@@ -79,7 +79,7 @@ export function gardens({world,details,grid,pt,combine,copies,template,white,chr
    }
   }
  }
- combine(piers)
+ combine(piers,true)
  for(const fraction of (polar?[.028,.235,.453,.62,.843]:[.037,.34,.53,.85])){
   const arches=group(world)
   for(let j=0;j<7;j++){
@@ -94,7 +94,7 @@ export function gardens({world,details,grid,pt,combine,copies,template,white,chr
    if(!polar)flowers.push([cap,2.6,2.6,2.6,j])
    else halo(details,glow,...cap.toArray(),6)
   }
-  combine(arches)
+  combine(arches,true)
  }
  if(polar){
   // Faceted ice with bright tips and a thin luminous inclusion.
