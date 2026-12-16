@@ -25,7 +25,7 @@ Run `npm start` with Python 3 installed and open http://localhost:3000. The game
 3. Check the six seats and press **Start race**. AI drivers fill every open seat. A full room or a race in progress rejects new arrivals.
 4. Keep the host tab open. If a guest leaves mid-race, an AI driver takes over that car. If the host leaves, the session ends. After the human players finish, everyone can ready up for a rematch.
 
-Aqua Link races are non-contact and include drafting, power-ups and each driver's car and paint. The clock continues while the menu is open. Each player's browser records their finish time. Multiplayer results do not affect career progress.
+Aqua Link races include car-to-car contact, drafting, power-ups and each driver's car and paint. The clock continues while the menu is open. Each player's browser records their finish time. Cars continue on autopilot beyond the line and can no longer interfere with drivers still racing. Multiplayer results do not affect career progress.
 
 The invite contains a random room key in the URL fragment. Anyone with the link can join an open seat. Only share it with people you trust, as direct connections can reveal IP addresses. PeerJS Cloud handles signaling. WebRTC connects each player to the host, using a relay if necessary and available. The host browser simulates AI and distributes movement and race events. The game needs no dedicated race server. Restrictive networks and service outages can prevent connections.
 
@@ -58,7 +58,7 @@ Purple dots on the chart mark pickup rows. Drive through a question mark to rece
 | Vista Rush | 2.4 seconds of extra acceleration |
 | Bubble Shield | Deflects rivals and reduces barrier penalties for 7 seconds |
 | Leaf Grip | Increases cornering grip and braking for 6 seconds |
-| Reef Pulse | Slows nearby cars for 2.8 seconds and restores 45% of a boost tank |
+| Reef Pulse | Cuts nearby drivers’ speed by 35%, adds drag for 2.5 seconds, and restores 45% of a boost tank |
 
 ## Build
 

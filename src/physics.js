@@ -143,28 +143,38 @@ function advancePosition(b,dt){
   b.slip*=.56
  }else if(abs(d-allowed)<.00001&&min(abs(allowed-lo),abs(hi-allowed))>.18)b.rail=0
 }
-export function collision(b,a){
+export function collision(b,a,previousS,previousX){
  const ds=delta(b.s,a.s),dx=lane(b)-lane(a)
- if(abs(ds)>=4.5||abs(dx)>=2.12)return
- if(a.active==='shield'&&b.active!=='shield')return collision(a,b)
- let side=dx>=0?1:-1
+ let lateral=2.12-abs(dx)<4.5-abs(ds),side=dx>=0?1:-1,dir=ds>=0?1:-1
+ // Network corrections can skip across an entire car in one step. Preserve
+ // the entry face while the other axis overlaps. Ignore respawn-sized jumps.
+ if(previousS!==undefined&&abs(ds-previousS)<20&&abs(dx-previousX)<10){
+  if(abs(previousS)>=4.5&&abs(previousX)<2.12&&abs(dx)<2.12){
+   dir=Math.sign(previousS);lateral=false
+  }else if(abs(previousX)>=2.12&&abs(previousS)<4.5&&abs(ds)<4.5){
+   side=Math.sign(previousX);lateral=true
+  }
+ }
+ if(ds*dir>=4.5||dx*side>=2.12)return
+ if(a.active==='shield'&&b.active!=='shield')return previousS===undefined?collision(a,b):collision(a,b,-previousS,-previousX)
  const shield=b.active==='shield'&&a.active!=='shield'
  const share=shield?0:cars[a.id].kg/(cars[b.id].kg+cars[a.id].kg)
- if(2.12-abs(dx)<4.5-abs(ds)||shield){
-  const overlap=2.13-abs(dx)
+ if(lateral||shield){
+  const overlap=2.13-side*dx
   const shift=clamp(b.x+side*overlap*share,-limit,limit)-b.x
   b.x+=shift;a.x=clamp(a.x+shift-side*overlap,-limit,limit)
   const impulse=clamp(((a.lat+a.impact)-(b.lat+b.impact))*side,0,8)
   b.impact+=side*impulse*share;a.impact-=side*impulse*(1-share)
   b.shock=max(b.shock,impulse*share*.09);a.shock=max(a.shock,impulse*(1-share)*.09)
  }else{
-  const dir=ds>=0?1:-1,closing=(a.v-b.v)*dir,overlap=4.501-abs(ds)
+  const closing=(a.v-b.v)*dir,overlap=4.501-dir*ds
   b.s+=dir*overlap*share;a.s-=dir*overlap*(1-share)
   if(closing>0){
    b.v+=dir*closing*share*1.12;a.v-=dir*closing*(1-share)*1.12
    a.shock=b.shock=min(1,closing*.051)
   }
  }
+ return true
 }
 // A narrow wake behind another moving car builds speed. Its benefit fades
 // progressively as the following car pulls out to pass.

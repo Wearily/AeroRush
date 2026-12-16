@@ -36,7 +36,7 @@ test('a shield and the pulse cooldown block repeat hits',()=>{
  for(const shield of [true,false,false]){
   b.active=shield?'shield':null
   q.active=null;q.item='wave';useItem(q,[b])
-  assert.equal(b.v,shield?40:24)
+  assert.equal(b.v,shield?40:26)
  }
 })
 

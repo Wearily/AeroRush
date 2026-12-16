@@ -25,7 +25,7 @@ test('Reef Pulse reaches across the start line but misses distant traffic',()=>{
  const b=init(0,L-12),a=init(0,26),far=init(0,262)
  a.v=far.v=40;b.item='wave';b.boost=0
  useItem(b,[a,far])
- assert.ok(a.v<25&&a.pulsed&&b.boost>0)
+ assert.ok(a.v===26&&a.pulsed===2.5&&b.boost>0)
  assert.equal(far.v,40)
  updateItems(b,[a,far],3)
  assert.equal(a.pulsed,0)

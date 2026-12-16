@@ -69,7 +69,7 @@ function plan(a,pack,wet){
  const traffic=a.traffic??=[]
  traffic.length=0
  for(const q of pack){
-  if(q===a)continue
+  if(q===a||q.finished)continue
   const ahead=delta(q.s,s),x=lane(q)-recent
   if(ahead< -32||ahead>52||abs(x)>16)continue
   traffic.push(q)

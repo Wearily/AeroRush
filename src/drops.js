@@ -5,7 +5,7 @@ export const powers={
  rush:{name:'Vista Rush',hint:'Turbo burst',duration:2.4,color:'#ff8b08'},
  shield:{name:'Bubble Shield',hint:'Soften impacts',duration:7,color:'#009fff'},
  grip:{name:'Leaf Grip',hint:'Extra traction',duration:6,color:'#75cf00'},
- wave:{name:'Reef Pulse',hint:'Slow nearby cars',duration:2.8,color:'#ab4aff'}
+ wave:{name:'Reef Pulse',hint:'Slow nearby cars',duration:2.5,color:'#ab4aff'}
 }
 const kinds=Object.keys(powers)
 export const zones=[]
@@ -27,15 +27,17 @@ export function collect(b,random=Math.random){
   }
  }
 }
+export function applyPulse(origin,a){
+ if(a===origin||a.finished||a.immunity||a.active==='shield')return
+ if(Math.abs(delta(a.s,origin.s))<75&&Math.abs(lane(a)-lane(origin))<26){
+  a.v*=.65;a.pulsed=powers.wave.duration;a.immunity=6
+ }
+}
 export function useItem(b,others){
  if(!b.item||b.active)return false
  b.active=b.item;b.item=null;b.remaining=powers[b.active].duration
  if(b.active==='wave'){
-  for(const a of others){
-   if(!a.immunity&&a.active!=='shield'&&Math.abs(delta(a.s,b.s))<75&&Math.abs(lane(a)-lane(b))<26){
-    a.v*=.60;a.pulsed=b.remaining;a.immunity=6
-   }
-  }
+  for(const a of others)applyPulse(b,a)
   b.boost=Math.min(1,b.boost+.45)
  }
  return true

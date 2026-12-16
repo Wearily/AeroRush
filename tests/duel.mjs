@@ -2,7 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {preconnect,roomKey,invitation,pack,unpack} from '../src/peer.js'
 import {duel,follow,grid,seats} from '../src/duel.js'
-import {init} from '../src/physics.js'
+import {beginFinish,rollOut} from '../src/finish.js'
+import {init,collision,delta,L} from '../src/physics.js'
 
 test('motion packets reject stale, malformed, wrong-round and out-of-bounds states',()=>{
  const car={...init(),s:152.25,v:63.5,branch:true,active:'wave',braking:true}
@@ -42,6 +43,20 @@ test('all six seats start on a clear, staggered grid with different AI profiles'
  const cars=grid(roster,{start:0})
  assert.equal(new Set(cars.map(a=>[a.s,a.x].join())).size,6)
  assert.deepEqual(cars.filter(a=>a.bot).map(a=>a.index),[0,1,2,3,4])
+})
+
+test('late motion cannot swap the order of cars across a bumper or door',()=>{
+ const a=init(0,L+6,0),b=init(1,0,0)
+ a.v=75;b.v=20
+ collision(a,b,-5,0)
+ assert(delta(b.s,a.s)>=4.5&&a.v<75&&b.v>20)
+ a.s=b.s;a.x=3;a.lat=5
+ collision(a,b,0,-2.5)
+ assert(b.x-a.x>=2.12&&a.impact<0&&b.impact>0)
+ // A clean pass with room to spare.
+ a.s=b.s+6;a.x=5;b.x=0
+ collision(a,b,-5,5)
+ assert.equal(a.s,b.s+6)
 })
 
 test('one invite supports six players, full rooms, AI substitution, scoring and rematches',async t=>{
@@ -98,17 +113,50 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  const remote=receiver.r.ai.find(a=>a.seat===1)
  assert.equal(remote.sample.s,42)
  assert.equal(sender.r.ai.some(a=>a.sample),false)
+ // Guest-to-guest rear end, using only the relayed motion packet.
+ receiver.b.s=39;receiver.b.x=sender.b.x;receiver.b.v=55
+ receiver.room.advance(receiver.b,1/120,.2)
+ assert(remote.s-receiver.b.s>=4.5&&receiver.b.v<55)
  users.pop().room.stop()
  await flush()
  for(const p of users)assert.equal(p.r.ai.filter(a=>a.bot).length,1)
  const bot=host.r.ai.find(a=>a.bot)
  for(let i=0;i<80;i++)host.room.advance(host.b,1/120,.2)
  assert(bot.v>0)
- for(const u of users){
+ bot.s=120;host.b.s=114;host.b.x=bot.x;host.b.v=60
+ host.room.advance(host.b,1/120,.2)
+ host.b.s=bot.s-3
+ host.room.advance(host.b,1/120,.2)
+ assert(bot.s-host.b.s>=4.5&&host.b.v<60)
+ const line=host.r.e.start+host.r.e.length
+ // Lose the final motion packet. The reliable score seeds the rollout.
+ sender.b.s=line+.1;sender.b.v=60
+ assert(sender.room.advance(sender.b,1/120,.2))
+ beginFinish(sender.r,sender.b)
+ const result=sender.r.result
+ await flush()
+ assert(remote.finished&&remote.s>=line)
+ bot.s=line+.1
+ for(let i=0;i<60;i++){
+  host.room.advance(host.b,1/120,.2)
+  receiver.room.advance(receiver.b,1/120,.2)
+  sender.room.after(1/120,.2)
+  rollOut(sender.r,sender.b,1/120)
+ }
+ assert(bot.s>line+5&&remote.s>line+15&&sender.b.s>line+15)
+ assert.equal(sender.r.result,result)
+ await flush()
+ const watched=sender.r.ai.find(a=>a.bot)
+ assert(watched.finished)
+ for(const u of users.filter(u=>u!==sender)){
   u.b.s=u.r.e.start+u.r.e.length+1
   assert(u.room.advance(u.b,1/120,.2))
  }
  await flush()
+ const standings=sender.room.results(String)
+ for(let i=0;i<120;i++)sender.room.after(1/120,.2)
+ assert(watched.s>line+10)
+ assert.equal(sender.room.results(String),standings)
  for(const u of users)u.room.action('duel-again')
  await flush()
  assert.match(host.room.results(String),/duel-launch/)

@@ -7,7 +7,7 @@ export function beginFinish(r,b){
  r.result=Object.freeze({rank:r.rank,elapsed:r.elapsed,score:b.score})
  r.reel=0
  b.item=b.active=null;b.spark=b.pulsed=0
- for(const a of r.ai){
+ if(!r.net)for(const a of r.ai){
   a.active=null;a.nitro=a.braking=false;a.pulsed=a.lift=a.travel=a.pitch=a.roll=0
  }
  b.slide=false;b.drift=0;b.nitro=false;b.pad=0;b.braking=false
@@ -20,8 +20,19 @@ export function rollOut(r,b,dt){
  r.reel+=dt
  const slow=.42+.58*clamp((r.reel-.55)/1.75,0,1)
  const step=dt*slow
- b.v=ease(max(10,b.v),24+4*cos(.57*r.reel),1.52,step)
- b.x=ease(b.x,1.4+.89*sin(b.s*.018),1.95,step)
+ if(r.net)return coast(b,dt)
+ cruise(b,step,24+4*cos(.57*r.reel),1.4+.89*sin(b.s*.018))
+ parade(r,b,step)
+}
+
+// Each seat takes its own line after scoring, even if its driver stops sending.
+export function coast(b,dt){
+ const target=(b.seat%2? -1:1)*(1.45+2.75*Math.floor(b.seat/2))
+ cruise(b,dt,32,target)
+}
+function cruise(b,step,speed,x){
+ b.v=ease(max(10,b.v),speed,1.52,step)
+ b.x=ease(b.x,x,1.95,step)
  const old=b.s
  b.s+=b.v*step/max(.5,1-curvature(b.s)*lane(b))
  if(!offset(b.s)||!offset(old))b.branch=false
@@ -33,6 +44,8 @@ export function rollOut(r,b,dt){
  b.roll=ease(b.roll,clamp(curvature(b.s)*b.v*b.v*.0017,-.06,.06),5,step)
  b.pitch=ease(b.pitch,0,5,step);b.slip=ease(b.slip,0,8,step);b.shock=0
  b.rpm=ease(b.rpm,2900+44*b.v,4,step)
+}
+function parade(r,b,step){
  for(const [i,a] of r.ai.entries()){
   let gap=delta(a.s,b.s)
   let target=gap<0&&gap>-26?max(9,b.v-(26+gap)*1.4):b.v+1.4*sin(i+r.reel*.2)
