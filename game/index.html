@@ -170,6 +170,36 @@ canvas{display:block;width:100%}
  #menu.duel small{font-size:10px}
 }
 #frameMeter{position:fixed;bottom:1vh;left:50%;transform:translateX(-50%);border-radius:25px;background:#00365fce;color:#afffff;font:12px monospace;padding:4px 10px;pointer-events:none;white-space:nowrap}
+#menu.picking{width:min(480px,94vw);padding:16px 20px}
+#menu.picking h1{font-size:30px;margin:5px 0}
+#menu.picking .worlds button{margin-top:3px}
+.picking .worlds .sceneThumb{height:42px}
+.picking .worlds .routeThumb{width:26px;height:26px}
+.picking .courseBanner{margin:9px 0;font-size:clamp(14px,3.4vw,19px);gap:9px}
+.picking .courseBanner .sceneThumb{height:78px}
+.picking .courseBanner small{font-size:11px;letter-spacing:.05em}
+#menu.picking button.linkEvent{display:flex;align-items:center;gap:9px;margin-top:5px;padding:3px 10px 3px 4px;border-radius:17px;font-size:15px}
+.picking .linkEvent .sceneThumb{width:66px;height:38px;border-radius:13px;border:1px solid #edffff}
+#menu.picking .linkEvent .routeThumb{margin:0;width:30px;height:30px}
+#menu.picking .linkEvent[aria-pressed=true]{border-color:#eaff85;background:linear-gradient(#59ccd8,#007798 47%,#004873 50%,#08778a);box-shadow:inset 0 0 0 1px #dcff5c,0 0 7px #c2ff55aa;color:#efffb1}
+.linkEvent i{font:900 20px Arial;color:#eaff88;margin-left:auto}
+.pickActions{display:flex;position:sticky;bottom:0;gap:8px}
+#menu .pickActions button{text-align:center;flex:1;margin:0}
+#menu .pickActions .primary{flex:2;font-size:19px}
+@media(max-width:440px){
+ #menu.picking{padding:13px}
+ #menu.picking button.linkEvent{font-size:13px;gap:5px}
+ .picking .linkEvent .sceneThumb{width:50px}
+ .picking .courseBanner .routeThumb{width:33px}
+ .picking .courseBanner small{font-size:10px}
+}
+@media(max-height:735px){
+ #menu.picking h1{font-size:24px}
+ #menu.picking .courseBanner .sceneThumb{height:60px}
+ #menu.picking .linkEvent .sceneThumb{height:34px}
+ #menu.picking p{font-size:12px;margin:6px 0}
+ #menu.picking .pickActions button{padding:8px}
+}
 </style>
 <canvas id="display"></canvas><canvas id="film"></canvas>
 <main id="hud">

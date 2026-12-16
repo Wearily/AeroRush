@@ -455,7 +455,7 @@ function render(dt){
 }
 const places=world.stops?world.stops.map(([name,u])=>[name,u*L]):[['Aqua Vista',0],['Reef Passage',955],['Crystal City',276],['Bliss Valley',1580],['Orchid Park',1910]]
 function zone(){let s=mod(body.s);if(!island)return places.findLast(([,start])=>s>=start)[0];return places[s>757&&s<1515?1:s>=1515&&s<1740?3:s>=1740&&s<2140?4:s>202&&s<=757?2:0][0]}
-const menu=$('menu'),button=(a,text,c='')=>'<button class="'+c+'" data-act="'+a+'">'+text+'</button>'
+const menu=$('menu'),button=(a,text,c='',pressed)=>'<button class="'+c+'" data-act="'+a+'"'+(pressed==null?'':' aria-pressed="'+pressed+'"')+'>'+text+'</button>'
 const clock=x=>Math.floor(x/60)+':'+(x%60).toFixed(2).padStart(5,'0')
 let chapter=0
 let drag=null,hold=0,selection=world,difficulty=Number(sessionStorage.aeroPace??2)
@@ -551,16 +551,17 @@ function openMenu(name){
  if(!name&&race?.finished)name='finish'
  if(name==='events'&&mode!=='events')selection=world
  if(name==='career'&&mode!=='career')chapter=min(4,Math.floor(progress.next()/3))
- menu.classList.toggle('duel',name==='duel'||name==='finish'&&online.choosing)
+ menu.classList.toggle('duel',name==='duel'||name==='finish'&&!!online.choosing)
+ menu.classList.toggle('picking',!!online.choosing)
  menu.classList.toggle('career',name==='career')
  menu.classList.toggle('courses',name==='events')
  menu.classList.toggle('results',name==='finish'&&!online.choosing)
  menu.classList.toggle('showroom',name==='garage')
  menu.classList.toggle('atlas',name==='map')
  mode=name;menu.hidden=!mode;$('hud').hidden=!!mode;keys={};radio.menu(name)
- let html='<small>Aero Rush　/　'+(online.choosing?'Aqua Link':name==='events'?selection.name:zone())+'</small>'
+ let html='<small>Aero Rush　/　'+(online.choosing?online.choosing.name:name==='events'?selection.name:zone())+'</small>'
  if(!name)return
- if(name==='duel')html= '<small>Aero Rush　/　'+world.name+'</small>'+online.panel()
+ if(name==='duel')html='<small>Aero Rush　/　'+(online.choosing||world).name+'</small>'+online.panel()
  else if(name==='duelPause')html+='<h1>Aqua Link</h1><p>The race is still running.</p>'+button('go','Resume','primary')+button('duel-back','Leave race')
  else if(name==='finish'&&race.net)html+=online.results(clock)
  else if(name==='career')html+=tour(progress,chapter,clock)+button('events','Quick race')+button('go','Back')
@@ -594,7 +595,9 @@ function openMenu(name){
   html+=button('free','Free drive')
  }
  const editing=name==='duel'&&document.activeElement?.id==='driverName'?document.activeElement:null
+ const focus=online.choosing&&document.activeElement?.dataset.act
  menu.innerHTML=html
+ if(focus)menu.querySelector('[data-act="'+focus+'"]')?.focus({preventScroll:true})
  const nickname=$('driverName')
  if(nickname){
   nickname.oninput=()=>online.rename(nickname.value)
@@ -625,10 +628,7 @@ function startEvent(index,level){
 function action(a){
  if(a.startsWith('duel-'))return online.action(a)
  if(mode==='duel')return
- if(a==='duel'){
-  if(selection!==world)return travel(-1,null,'duel')
-  return online.open()
- }
+ if(a==='duel')return online.open(null,null,selection)
  if(race?.net){
   if(a==='audio'||a==='next')return radio.action(a)
   if(a==='free')return online.action('duel-back')

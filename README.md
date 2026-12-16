@@ -20,11 +20,11 @@ Run `npm start` with Python 3 installed and open http://localhost:3000. The game
 
 ## Aqua Link multiplayer
 
-1. Open Race, choose a world, then select Aqua Link and an event. Each world includes two extra multiplayer Grands Prix. The picker and lobby show total race distance in kilometres.
+1. Open Race, choose a world, then select Aqua Link. Tap any world or event to preview its scene and route. Press **Start** to open the lobby. Each world includes two extra multiplayer Grands Prix. The picker and lobby show total race distance in kilometres.
 2. Select **Copy link** and send the same private link to up to five friends. Opening it loads the right world and joins the room automatically.
-3. Set a driver name, choose a car and pick a paint in the lobby. Everyone sees your selections. Names appear above human rivals on the track. The host can then press **Start race**. AI drivers fill every open seat. A full room or a race in progress rejects new arrivals.
+3. Set a driver name, choose a car and pick a paint in the lobby. Everyone sees your selections. Your browser remembers your last driver name. Clear the name field to forget it. Names appear above human rivals on the track. The host can then press **Start race**. AI drivers fill every open seat. A full room or a race in progress rejects new arrivals.
 4. Keep the host tab open. If a guest leaves mid-race, an AI driver takes over that car. If the host leaves, the session ends. Each guest can select **Ready for rematch** as soon as they finish. The host can select **Start rematch** after crossing the line. Anyone who has not opted in sits out that round with an AI substitute and can select **Join next race** to return without another invite.
-5. After finishing, the host can choose **Change course**. Picking an event ends the round for everyone. The same world keeps the current connections. A different world reloads and reconnects the group automatically. Wait for the returning drivers before pressing **Start race**. Use the new lobby link for late arrivals.
+5. After finishing, the host can choose **Change course**. Browse events freely. Press **Start** to end the round for everyone and confirm the selected event. The same world keeps the current connections. A different world reloads and reconnects the group automatically. Wait for the returning drivers before pressing **Start race**. Use the new lobby link for late arrivals.
 
 Aqua Link races include car-to-car contact, drafting, power-ups and each driver's car and paint. The clock continues while the menu is open. Each player's browser records their finish time. Cars continue on autopilot beyond the line and can no longer interfere with drivers still racing. Multiplayer results do not affect career progress.
 

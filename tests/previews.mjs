@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {worlds} from '../src/worlds.js'
-import {courseBanner,routeThumb} from '../src/previews.js'
+import {eventScene,courseBanner,routeThumb} from '../src/previews.js'
 
 test('each selector has its own scene and a scaled circuit outline',()=>{
  const routes=new Set()
@@ -25,5 +25,15 @@ test('only sprints highlight part of a lap, including those across the line',()=
    assert.ok(svg.includes('stroke-dashoffset="'+(-start)+'"'))
    assert.ok(svg.includes('stroke-dasharray="'+length+' '+(1-length)+'"'))
   }
+ }
+})
+
+test('every multiplayer event has a distinct local scene thumbnail',()=>{
+ const scenes=new Set()
+ for(const w of worlds)for(let i=0;i<w.races.length+w.linkGP.length;i++){
+  const file=eventScene(w,i).match(/src="([^"]+)"/)[1]
+  assert.equal(readFileSync('game/'+file).toString('ascii',8,12),'WEBP')
+  assert.ok(!scenes.has(file))
+  scenes.add(file)
  }
 })

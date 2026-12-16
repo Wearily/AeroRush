@@ -22,6 +22,11 @@ export function routeThumb(world,start=0,length=1){
 export function sceneThumb(world){
  return '<img class="sceneThumb" src="courses/'+world.id+'.webp" alt="" draggable="false">'
 }
+export function eventScene(world,index){
+ // The existing world shot already shows the first start on the main grid.
+ if(index===world.races.findIndex(([,start])=>start===0))return sceneThumb(world)
+ return '<img class="sceneThumb" src="courses/'+world.id+'-'+index+'.webp" alt="" draggable="false">'
+}
 export function courseBanner(world,detail=''){
  return '<div class="courseBanner" style="--accent:'+world.color+'">'+sceneThumb(world)+routeThumb(world)+'<b>'+world.name+(detail?'<small>'+detail+'</small>':'')+'</b></div>'
 }

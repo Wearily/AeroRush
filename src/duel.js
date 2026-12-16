@@ -1,5 +1,5 @@
 import {circuit} from './circuit.js'
-import {routeThumb,courseBanner,worldPicker} from './previews.js'
+import {routeThumb,eventScene,worldPicker} from './previews.js'
 import {coast} from './finish.js'
 import {applyPulse,pickupField,pickups,powers} from './drops.js'
 import {roomKey,directory,pack,unpack} from './peer.js'
@@ -26,6 +26,26 @@ const field=id=>globalThis.document?.getElementById(id)
 const valid=p=>p&&[0,1].includes(p.id)&&Number.isInteger(p.color)&&p.color>=0&&p.color<=0xffffff
 export function driverName(value){
  return typeof value==='string'?Array.from(value.normalize('NFC').replace(/[\p{Cc}\p{Cf}<>]/gu,'').replace(/\s+/gu,' ').trim()).slice(0,16).join(''):''
+}
+// Local storage remembers the driver across visits. Restricted browsers
+// may still allow tab storage when persistent storage is unavailable.
+function cachedDriver(fallback){
+ for(const area of ['localStorage','sessionStorage']){
+  try{
+   const storage=globalThis[area]
+   if(storage)return driverName(storage.getItem('aeroDriver'))
+  }catch{}
+ }
+ return fallback
+}
+function saveDriver(name){
+ for(const area of ['localStorage','sessionStorage']){
+  try{
+   const storage=globalThis[area]
+   if(name)storage?.setItem('aeroDriver',name)
+   else storage?.removeItem('aeroDriver')
+  }catch{}
+ }
 }
 const htmlName=s=>s.replaceAll('&','&amp;').replaceAll('"','&quot;')
 const colors=[0xf4faff,0x0065f6,0x9aff00,0xff2a38,0xc592fd,0xb7d1e9]
@@ -64,9 +84,9 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
  const events=linkEvents
  let stopNetwork,generation=0,state,notice='',host,key,event,code,roster,me,server
  const clients=new Map()
- let choosing,transfer,moveTimer,preferred,expected=0
+ let choosing,selected=0,transfer,moveTimer,preferred,expected=0
  let retryInvite,nickname='',rejoined=false
- try{nickname=driverName(globalThis.localStorage?.getItem('aeroDriver'))}catch{}
+
  let match,cars,previous,round,nextMove,times,ready,lag,joinTimer
  function stop(){
   clearTimeout(joinTimer);clearTimeout(moveTimer);choosing=transfer=null
@@ -79,12 +99,15 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
   if(next==='room')preview?.(event,me,roster)
  }
  function fail(message){stop();exit();lobby('error',message)}
- function open(invite,handoff){
+ function open(invite,handoff,initial=world){
   stop();retryInvite=null;rejoined=false
   expected=handoff?.expected||0
   preferred=handoff?.seat
-  if(handoff)nickname=driverName(handoff.name)
-  if(!invite)return lobby('pick')
+  nickname=handoff?driverName(handoff.name):cachedDriver(nickname)
+  if(!invite){
+   choosing=initial;selected=0
+   return lobby('pick')
+  }
   if(!events[invite.event]||worlds[invite.course]!==world)return fail('This link is invalid. Ask for a new invitation.')
   if(preferred===0)return join(true,invite.event,invite.key)
   retryInvite=invite
@@ -108,7 +131,7 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
   const name=driverName(value)
   if(name===nickname)return
   nickname=name
-  try{globalThis.localStorage?.setItem('aeroDriver',name)}catch{}
+  saveDriver(name)
   if(state!=='room'&&state!=='wait')return
   if(me>=0)renamed(me,name)
   if(!host&&server)send('name',{name})
@@ -459,12 +482,22 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
  function routeLabel(){
   return (server?.relay?'Relay':'Direct')+(lag?' · '+lag+' ms':'')
  }
+ function picker(){
+  const first=state==='pick',list=schedule(choosing)
+  const circuitEvent=list.find(e=>e.laps>1),lap=circuitEvent.length/circuitEvent.laps
+  const route=e=>routeThumb(choosing,e.start/lap,e.length/lap)
+  const active=list[selected]
+  return '<h1>'+(first?'Aqua Link':'Change course')+'</h1>'+worldPicker(worlds,choosing,'duel-world')+
+   '<div class="courseBanner" aria-live="polite" style="--accent:'+choosing.color+'">'+eventScene(choosing,selected)+route(active)+'<b>'+active.name+'<small>'+distance(active)+'</small></b></div>'+
+   list.map((e,i)=>button('duel-select'+i,eventScene(choosing,i)+route(e)+'<b>'+e.name+'<em>'+distance(e)+'</em></b>'+(selected===i?'<i aria-hidden="true">✓</i>':''),'linkEvent',selected===i)).join('')+
+   '<p>'+(first?'Start opens the lobby. Invite up to five friends before racing.':'Start ends this round and moves everyone to the new lobby.')+'</p>'+
+   '<div class="pickActions">'+button(first?'duel-back':'duel-cancel','Back')+button('duel-start','Start　›','primary')+'</div>'
+ }
  function panel(){
   const title='<h1>Aqua Link</h1>'
   if(state==='standby')return title+'<p>The host started a rematch. AI is driving in your place this round.</p>'+
    (ready.has(me)?'<p>Ready for the next race. Waiting for the host…</p>':button('duel-again','Join next race','primary'))+button('duel-back','Leave room')
-  if(state==='pick')return title+courseBanner(world)+'<p>Invite up to five friends with one link. AI drivers fill open seats. Keep the host tab open during the race.</p>'+
-   events.map((e,i)=>button('duel-host'+i,routeThumb(world,e.start/L,e.length/L)+'<span>Host ›</span>'+e.name+'<em>'+distance(e)+'</em>',i?'linkEvent':'linkEvent primary')).join('')+button('duel-back','Back to courses')
+  if(state==='pick')return picker()
   const input='<label class="invite">Driver name<input id="driverName" maxlength="16" placeholder="Your name" autocomplete="nickname" value="'+htmlName(nickname)+'"></label>'
   if(state!=='room')return title+input+(state==='wait'?garage():'')+'<p id="linkStatus" role="status">'+notice+'</p>'+(state==='error'&&retryInvite?button('duel-retry','Retry invite','primary'):'')+button('duel-back',state==='error'?'Back to courses':'Cancel')
   const count=roster.filter(r=>!r.bot).length
@@ -479,13 +512,7 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
  }
  function results(clock){
   if(transfer)return '<h1>Changing course…</h1>'
-  if(choosing){
-   const circuitEvent=schedule(choosing).find(e=>e.laps>1)
-   const lap=circuitEvent.length/circuitEvent.laps
-   return '<h1>Change course</h1>'+worldPicker(worlds,choosing,'duel-world')+
-    '<p>Select an event to end this round and move everyone to the next grid.</p>'+
-    schedule(choosing).map((e,i)=>button('duel-next'+i,routeThumb(choosing,e.start/lap,e.length/lap)+'<span>›</span>'+e.name+'<em>'+distance(e)+'</em>','linkEvent')).join('')+button('duel-cancel','Back to results')
-  }
+  if(choosing)return picker()
   const order=cars.map(a=>a.seat).sort((a,b)=>(times[a]??Infinity)-(times[b]??Infinity)||(times[a]==null?cars[b].s-cars[a].s:0)||a-b)
   const place=order.indexOf(me)+1
   let html='<h1>'+['','Victory!','Second','Third','Fourth','Fifth','Sixth'][place]+'</h1>'+
@@ -501,14 +528,32 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
  }
  function action(a){
   if(transfer)return
-  if(host&&match?.finished){
-   if(a==='duel-change'){choosing=world;return result()}
-   if(choosing){
-    if(a==='duel-cancel'||a==='duel-back')choosing=null
-    else if(/^duel-world[0-4]$/.test(a))choosing=worlds[+a.slice(-1)]
-    else if(/^duel-next[0-9]$/.test(a))return change(+a.slice(-1))
-    return result()
+  if(a==='duel-change'&&host&&match?.finished){
+   choosing=world;selected=event
+   return result()
+  }
+  if(choosing){
+   const first=state==='pick',refresh=first?show:result
+   if(a==='duel-cancel'||a==='duel-back'){
+    choosing=null
+    if(!first)return result()
+    stop();return exit()
    }
+   if(/^duel-world[0-9]$/.test(a)&&worlds[+a.slice(-1)]){
+    const next=worlds[+a.slice(-1)]
+    if(next!==choosing){choosing=next;selected=0}
+    return refresh()
+   }
+   if(/^duel-select[0-9]$/.test(a)&&schedule(choosing)[+a.slice(-1)]){
+    selected=+a.slice(-1)
+    return refresh()
+   }
+   if(a!=='duel-start')return
+   if(!first)return change(selected)
+   const target=choosing
+   choosing=null
+   if(target!==world)return moveRoom({course:worlds.indexOf(target),event:selected,key:roomKey()},true,{seat:0,name:nickname})
+   return join(true,selected,roomKey())
   }
   if(/^duel-car[01]$/.test(a))return choose(+a.slice(-1))
   if(/^duel-paint[0-9]+$/.test(a)){
@@ -517,10 +562,7 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
    return
   }
   if(a==='duel-retry'&&retryInvite)return open(retryInvite)
-  if(a.startsWith('duel-host')){
-   retryInvite=null
-   const i=Number(a.slice(9));if(events[i])join(true,i,roomKey())
-  }else if(a==='duel-copy'){
+  if(a==='duel-copy'){
    const box=field('token'),copy=field('menu').querySelector('[data-act="duel-copy"]')
    box.focus();box.select()
    if(navigator.clipboard)navigator.clipboard.writeText(code).then(()=>copy.textContent='Copied!').catch(()=>copy.textContent='Copy text')
@@ -560,7 +602,7 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
   }
  }
  return {open,action,panel,results,stop,rename,nameFor,
-  get choosing(){return !!choosing},
+  get choosing(){return choosing},
   get connecting(){return state==='wait'},
   get ping(){return lag},
   pulse(){if(host)pulse(me);else send('pulse')},
