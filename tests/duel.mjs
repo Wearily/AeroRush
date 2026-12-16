@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {roomKey,invitation,pack,unpack} from '../src/peer.js'
+import {preconnect,roomKey,invitation,pack,unpack} from '../src/peer.js'
 import {duel,follow,grid,seats} from '../src/duel.js'
 import {init} from '../src/physics.js'
 
@@ -60,8 +60,8 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
    result:()=>{},exit:()=>{},
    async connect(key,host,hooks){
     if(host){hub=hooks;hooks.ready();return ()=>{}}
-    const client={send:p=>queueMicrotask(()=>hub.message(other,structuredClone(p)))}
-    const other={offset:0,send:p=>queueMicrotask(()=>hooks.message(client,structuredClone(p))),close(){}}
+    const client={move:data=>queueMicrotask(()=>hub.motion(other,data.slice(0))),send:p=>queueMicrotask(()=>hub.message(other,structuredClone(p)))}
+    const other={offset:0,move:data=>queueMicrotask(()=>hooks.motion(client,data.slice(0))),send:p=>queueMicrotask(()=>hooks.message(client,structuredClone(p))),close(){}}
     hooks.enter(client)
     return ()=>hub.leave(other)
    }
@@ -77,15 +77,27 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  await flush()
  assert.match(users.pop().html,/All six seats/)
  for(const p of users)assert.match(p.html,/6 \/ 6/)
+ const before=performance.now()
  host.room.action('duel-launch')
  await flush()
+ // No render calls or readiness packets, including for background tabs.
+ assert(host.r.at>=before+3000&&host.r.at<=performance.now()+3000)
  for(const p of users){
   assert.equal(p.r.ai.length,5)
   assert.equal(p.r.ai.some(a=>a.bot),false)
-  p.room.rendered()
  }
  await flush()
  assert(users.every(u=>u.r.at===host.r.at&&u.r.at>0))
+ // The host does not call transmit between the two guests.
+ const sender=users[1],receiver=users[2]
+ for(const p of users)p.r.at=performance.now()-100
+ sender.r.count=0
+ sender.b.s=42
+ sender.room.transmit()
+ await flush()
+ const remote=receiver.r.ai.find(a=>a.seat===1)
+ assert.equal(remote.sample.s,42)
+ assert.equal(sender.r.ai.some(a=>a.sample),false)
  users.pop().room.stop()
  await flush()
  for(const p of users)assert.equal(p.r.ai.filter(a=>a.bot).length,1)
@@ -107,4 +119,26 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
   assert.equal(u.r.finished,false)
  }
  host.room.stop()
+})
+
+
+test('invite negotiation starts before the scene loads and hands off one connection',async()=>{
+ const trace=[],client={}
+ let hooks
+ const connect=preconnect('abc',msg=>trace.push(msg),async(key,host,early)=>{
+  assert.equal(key,'abc')
+  assert.equal(host,false)
+  hooks=early
+  early.status('negotiating')
+  early.enter(client)
+  return ()=>trace.push('closed')
+ })
+ assert.deepEqual(trace,['negotiating','Host found · Loading track…'])
+ const close=await connect('abc',false,{
+  status:()=>{},enter(c){assert.equal(c,client);trace.push('joined')},
+  message(c,p){trace.push(p.type)}
+ })
+ hooks.message(client,{type:'lobby'})
+ close()
+ assert.deepEqual(trace.slice(2),['joined','lobby','closed'])
 })

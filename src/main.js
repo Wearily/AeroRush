@@ -1,5 +1,5 @@
-import {invitation} from './peer.js'
-import {duel} from './duel.js'
+import {invitation,preconnect} from './peer.js'
+import {duel,grid} from './duel.js'
 import {fleet} from './fleet.js'
 import {visibility} from './visibility.js'
 import {difficulties} from './rivals.js'
@@ -20,6 +20,9 @@ import {V,rand,pick,flat,pbr,texture,mesh,group,oval,rod,box,face,halo,bloom,sta
 import {sin,cos,PI,TAU,L,offset,pathHeading,lane,forks,abs,min,max,hypot,depth,mod,delta,position,roadAngles,clamp,atan2,curvature,step,init,cars,events,resetRace,advanceRace,drive,collision,wrap,ease} from './motion.js'
 import {scape} from './scape.js'
 const $=id=>document.getElementById(id)
+const arrival=new URL(location.href),invite=invitation(arrival.hash)
+const connection=invite&&events[invite.event]&&worlds[invite.course]===world
+ ?preconnect(invite.key,text=>{$('status').textContent=text}):undefined
 $('status').textContent='Loading '+world.name+'…'
 document.title='Aero Rush — '+world.name
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(54,1,.085,1700)
@@ -41,15 +44,18 @@ async function model(name){
  }
  return (await loader.loadAsync(url)).scene
 }
-const [motors,vista,trafficData,distant]=await Promise.all(['motors','vista','traffic',...(island?['distance']:[])].map(model).concat(renderer.init()))
+const [,cloudArt,motors,vista,trafficData,distant]=await Promise.all([
+ renderer.init(),
+ Promise.all([0,1,2].map(async i=>{
+  const img=new Image();img.src='data/cloud'+i+'.png';await img.decode();return img
+ })),
+ ...['motors','vista','traffic',...(island?['distance']:[])].map(model)
+])
 if(renderer.backend.isWebGPUBackend)renderer.onDeviceLost=()=>{sessionStorage.aeroGL='1';location.reload()}
 console.log('Aero Rush',renderer.backend.isWebGPUBackend?'WebGPU':'WebGL 2')
 const hemi=new T.HemisphereLight(0xfafcff,0x5b595b,1.69),sun=new T.DirectionalLight(0xfff8e5,2.26)
 sun.position.set(-41,60,37);scene.add(hemi,sun)
 scene.fog=new T.FogExp2(0xc5f1ff,.0029)
-const cloudArt=await Promise.all([0,1,2].map(async i=>{
- const img=new Image();img.src='data/cloud'+i+'.png';await img.decode();return img
-}))
 const env=texture(1024,512,c=>{
  const g=c.createLinearGradient(0,0,0,512)
  for(let [k,col] of dusk?[[0,'#110941'],[.32,'#702799'],[.42,'#ff7bb5'],[.473,'#ffcc96'],[.49,'#4f347b'],[.52,'#2d244d'],[.64,'#d364a7'],[1,'#151c51']]:[[0,'#003e91'],[.23,'#007eff'],[.43,'#79caff'],[.469,'#fffffe'],[.49,'#012837'],[.505,'#c6ecff'],[.522,'#003049'],[.545,'#f9efcb'],[.587,'#102239'],[.705,'#7f8b9b'],[1,'#131e2c']])g.addColorStop(k,col)
@@ -434,7 +440,20 @@ let chapter=0
 let drag=null,hold=0,selection=world,difficulty=Number(sessionStorage.aeroPace??2)
 let soloWeather
 const online=duel({
- button,show:()=>openMenu('duel'),car:()=>player,pace:()=>difficulty,
+ connect:connection,button,show:()=>openMenu('duel'),car:()=>player,pace:()=>difficulty,
+ // Warm the track and rival materials behind the lobby instead of drawing
+ // free drive first and compiling the start grid during the countdown.
+ preview(index,seat,roster){
+  requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   if(mode!=='duel'||!$('token'))return
+   const oldRace=race,oldBody=body,oldChase=chase
+   const e=events[index],drivers=grid(roster,e,difficulty)
+   race={e,ai:drivers.filter(a=>a.seat!==seat)}
+   body=drivers[seat];chase=body.bearing
+   try{atmosphere(0);render(0)}
+   finally{race=oldRace;body=oldBody;chase=oldChase}
+  }))
+ },
  begin(next,local,roster){
   if(!race?.net)soloWeather=skyMode
   race=next;onlineDrivers.clear()
@@ -733,7 +752,7 @@ function hud(){
  if(race&&!race.finished){
   let remain=race.e.start+race.e.length-body.s
   label($('stats'),(race.level!=null?'L'+(race.level+1)+'　':'')+(race.e.laps>1?'LAP '+race.lap+' / '+race.e.laps:Math.ceil(remain)+' m')+'　'+clock(race.elapsed)+(race.net?'　'+online.ping+' ms':''))
-  if(race.count>0)notice=race.net&&!race.at?'Joining grid…':Math.ceil(race.count)
+  if(race.count>0)notice=Math.ceil(race.count)
   else if(race.elapsed<1)notice='Go!'
   else if(remain<160)notice='Finish　'+Math.ceil(remain)+' m'
  }
@@ -796,8 +815,8 @@ if(sessionStorage.aeroGarage){
  vehicles.forEach((v,i)=>v.paint.color.setHex(colors[i]))
  player=vehicles[id];body.id=id
 }
-const arrival=new URL(location.href),eventIndex=arrival.searchParams.get('race')
-if(eventIndex!==null&&events[+eventIndex]){
+const eventIndex=arrival.searchParams.get('race')
+if(!invite&&eventIndex!==null&&events[+eventIndex]){
  const level=arrival.searchParams.has('level')?Number(arrival.searchParams.get('level')):null
  if(progress.available(level)&&levels[level].course===world&&levels[level].event===+eventIndex)startEvent(+eventIndex,level)
  else action('start'+eventIndex)
@@ -842,18 +861,17 @@ function frame(now){
   for(let rem=dt;rem>0&&(!mode||mode==='duelPause');rem-=step)tick(min(rem,step))
   if(race?.net)online.transmit()
   atmosphere(dt);render(dt);if(!mode)hud()
-  if(race?.net&&!race.grid)online.rendered()
   if(!mode||mode==='finish')radio.update(body,input,race?race.ai:pacers,wet,mode==='finish')
   if(!$('loader').hidden)$('loader').hidden=true
  }
  requestAnimationFrame(frame)
 }
-frame(performance.now())
 // A same-page invitation can arrive as a fragment change without navigation.
 addEventListener('hashchange',()=>{if(invitation(location.hash))location.reload()})
-const invite=invitation(arrival.hash)
 if(arrival.hash==='#duel'||invite){
  arrival.hash='';arrival.searchParams.set('world',world.id)
  history.replaceState(null,'',arrival.href)
  online.open(invite)
+ $('loader').hidden=true
 }
+frame(performance.now())
