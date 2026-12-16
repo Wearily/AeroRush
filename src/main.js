@@ -534,7 +534,12 @@ function action(a){
  else openMenu('')
 }
 document.addEventListener('pointerdown',e=>{if(!e.target.closest('[data-act="audio"]'))radio.unlock()})
-document.addEventListener('click',e=>{let a=e.target.closest('[data-act]');if(a)action(a.dataset.act)})
+document.addEventListener('click',e=>{
+ const a=e.target.closest('[data-act]')
+ // Touch browsers can grant audio activation on click after pointerdown.
+ if(a?.dataset.act!=='audio')radio.unlock()
+ if(a)action(a.dataset.act)
+})
 onkeydown=e=>{
  if(!e.repeat&&e.code!=='Tab')radio.unlock()
  if(e.code==='KeyN'&&!e.repeat)return action('next')

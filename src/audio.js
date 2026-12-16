@@ -18,7 +18,7 @@ export function soundtrack(){
  if(resume&&list[resume.index])index=resume.index
  let cursor=resume?.time||0,announcedUntil=0
  function refresh(){
-  const enabled=!!ac&&!mix.mute
+  const enabled=!mix.mute
   get('speaker').setAttribute('d',enabled?'M15 8q5 4 0 8M19 4q8 8 0 16':'M16 9l6 6m0-6-6 6')
   get('speaker').closest('button').ariaLabel=enabled?'Mute sound':'Enable sound'
   if(!get('station'))return
@@ -46,7 +46,7 @@ export function soundtrack(){
    song.src=list[index][1]
    if(cursor){song.currentTime=cursor;cursor=0}
   }
-  song.play().catch(e=>{if(e.name!=='AbortError'){failed=true;refresh()}})
+  song.play().catch(e=>{if(e.name!=='AbortError'&&e.name!=='NotAllowedError'){failed=true;refresh()}})
  }
  song.onplaying=()=>{failed=false;refresh()}
  song.onended=()=>skip(mix.repeat?0:1)
@@ -76,14 +76,13 @@ export function soundtrack(){
   if(song.paused&&!failed)play()
  }
  function toggle(){
-  mix.mute=!!ac&&!mix.mute
+  mix.mute=!mix.mute
   if(mix.mute)song.pause()
   else unlock()
   save()
  }
  document.addEventListener('visibilitychange',()=>{
-  if(!ac)return
-  if(document.hidden){song.pause();ac.suspend()}
+  if(document.hidden){song.pause();ac?.suspend()}
   else unlock()
  })
  function cue(notes,spacing=.08){
@@ -122,6 +121,8 @@ export function soundtrack(){
   }
  }
  refresh()
+ // Autoplay policy can defer playback until the first user gesture.
+ unlock()
  return {unlock,cue,panel,bind,
   nowPlaying(){return !mix.mute&&mix.music&&performance.now()<announcedUntil?'♫ '+list[index][0].slice(0,36):''},
   action(a){
