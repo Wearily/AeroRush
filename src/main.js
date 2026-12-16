@@ -970,9 +970,12 @@ if(arrival.hash==='#duel'||invite){
 if(priming){
  // Claim an invited seat before any warmup. The host may start at any time.
  $('display').style.visibility='hidden'
+ // GPU pipeline creation can occupy the main thread long enough for a
+ // healthy route to time out. Finish the seat handshake before starting it.
+ while(invite&&online.connecting)await new Promise(resolve=>setTimeout(resolve,40))
  for(const s of [790,815,850,1455,1500]){
   await new Promise(resolve=>setTimeout(resolve,0))
-  if(race?.net||invite&&mode!=='duel')break
+  if(race?.net||invite&&(mode!=='duel'||!$('token')))break
   if(!invite)$('status').textContent='Preparing Reef Passage…'
   primePassage(s)
  }

@@ -1,3 +1,6 @@
+import {socketRoom} from './socket.js'
+import {routes} from './routes.js'
+const relayURL=''
 // The fragment is a random 96-bit capability. The signaling directory sees
 // a derived peer ID. Only send the capability over the encrypted data channel.
 export function roomKey(){
@@ -38,6 +41,11 @@ export function preconnect(key,progress,connect=directory){
 // A failed signal or ICE negotiation needs a fresh peer and fresh candidates.
 // Tear down the previous attempt first, including any late async callbacks.
 export async function directory(key,host,hooks,dial=openPeer){
+ if(dial!==openPeer||!relayURL)return directRoom(key,host,hooks,dial)
+ return routes(key,host,hooks,directRoom,(k,h,events)=>socketRoom(k,h,events,relayURL))
+}
+
+async function directRoom(key,host,hooks,dial=openPeer){
  let attempt=0,closed=false,active=0,dispose,retry
  function cancel(){
   active=0;clearTimeout(retry)

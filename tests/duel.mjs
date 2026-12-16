@@ -232,3 +232,37 @@ test('a failed invite starts a fresh peer and ignores stale callbacks',async t=>
  assert.deepEqual(trace,['closed','new','closed'])
  assert.equal(peers.length,2)
 })
+
+test('lost seat requests retry on the same link and lobby disconnects recover once',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']})
+ const old=globalThis.location
+ globalThis.location=new URL('https://example.test/game/')
+ t.after(()=>{globalThis.location=old})
+ const peers=[],sent=[]
+ const room=duel({button:a=>a,car:()=>({id:1,paint:{color:{getHex:()=>0}}}),
+  show(){},exit(){},async connect(key,host,hooks){
+   const c={send:p=>sent.push(p)}
+   peers.push({c,hooks});hooks.enter(c)
+   return ()=>{}
+  }})
+ room.open({course:0,event:0,key:'abcdefghijklmnop'})
+ assert.equal(sent.length,1)
+ t.mock.timers.tick(810)
+ assert.equal(sent.length,2)
+ const {hooks,c}=peers[0]
+ const roster=seats()
+ roster[0].bot=roster[1].bot=false
+ hooks.message(c,{type:'lobby',version:4,roster,seat:1})
+ t.mock.timers.tick(5000)
+ assert(!room.connecting)
+ assert.equal(sent.length,2)
+ hooks.leave(c)
+ assert.equal(peers.length,2)
+ assert(room.connecting)
+ hooks.message(c,{type:'lobby',version:4,roster,seat:1})
+ assert(room.connecting)
+ peers[1].hooks.leave(peers[1].c)
+ assert.match(room.panel(),/duel-retry/)
+ assert.equal(peers.length,2)
+ room.stop()
+})
