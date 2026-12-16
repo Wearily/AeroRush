@@ -1,5 +1,7 @@
 # Aero Rush
 
+[Play Aero Rush on GitHub Pages](https://wearily.github.io/AeroRush/)
+
 A Frutiger Aero arcade racer built with Three.js and original Blender models. There are 16 races across five circuits. The 2.31 km island circuit runs through Aqua Vista, Crystal City, Reef Passage, Bliss Valley and Orchid Park. Two optional routes extend over the water. The game starts in practice with two pace cars. All cars run in the same direction.
 
 ## Play
