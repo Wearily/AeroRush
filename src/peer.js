@@ -1,81 +1,89 @@
-// A one-use SDP offer lives in the URL fragment. Only ICE discovery uses
-// public STUN. No signaling service, accounts, game server or relay.
-const encode=value=>btoa(JSON.stringify(value)).replaceAll('+','-').replaceAll('/','_').replace(/=+$/,'')
-export function decode(code,type,course){
- if(!code||code.length>16000||!/^[\w-]+$/.test(code))throw Error('Invalid code')
- const [version,world,event,kind,sdp]=JSON.parse(atob(code.replaceAll('-','+').replaceAll('_','/')))
- if(version!==1||world!==course||!Number.isInteger(event)||kind!==type||typeof sdp!=='string'||
-    !/^m=application /m.test(sdp)||/^m=(?!application )/m.test(sdp))throw Error('Invalid invite')
- return {event,description:{type,sdp}}
+// The fragment is a random 96-bit capability. The signaling directory sees
+// a derived peer ID. Only send the capability over the encrypted data channel.
+export function roomKey(){
+ return btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(12)))).replaceAll('+','-').replaceAll('/','_')
 }
-async function gather(pc){
- await pc.setLocalDescription(pc.remoteDescription?await pc.createAnswer():await pc.createOffer())
- if(pc.iceGatheringState!=='complete')await new Promise(resolve=>{
-  const done=()=>{clearTimeout(timer);pc.onicegatheringstatechange=null;resolve()}
-  const timer=setTimeout(done,3500)
-  pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')done()}
- })
- if(!pc.localDescription?.sdp.includes('a=candidate:'))throw Error('No connection candidates')
- return pc.localDescription
+export function invitation(hash){
+ const m=/^#r(\d)(\d)([\w-]{16})$/.exec(hash)
+ return m?{course:+m[1],event:+m[2],key:m[3]}:null
 }
-export function link(world,event,receive,snapshot,lost){
- const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.cloudflare.com:3478'}]})
- const control=pc.createDataChannel('race',{negotiated:true,id:0})
- const live=pc.createDataChannel('motion',{negotiated:true,id:1,ordered:false,maxRetransmits:0})
- live.binaryType='arraybuffer'
- let closed=false,ready=false,timer,heartbeat,lastSeen=performance.now()
- function close(){
-  if(closed)return
-  closed=true;clearTimeout(timer);clearInterval(heartbeat)
-  pc.close()
- }
- function fail(){
-  if(closed)return
-  close();lost()
- }
- function send(data){
-  if(!closed&&control.readyState==='open')control.send(JSON.stringify(data))
- }
- function open(){
-  if(ready||control.readyState!=='open'||live.readyState!=='open')return
-  if(closed)return
-  ready=true;clearTimeout(timer);lastSeen=performance.now()
-  heartbeat=setInterval(()=>{
-   if(performance.now()-lastSeen>15000)return fail()
-   send({type:'ping',at:performance.now()})
-  },1500)
-  receive({type:'connected'})
- }
- pc.onconnectionstatechange=()=>{if(['closed','failed'].includes(pc.connectionState))fail()}
- control.onclose=live.onclose=fail
- control.onopen=live.onopen=open
- control.onmessage=({data})=>{
-  if(closed||typeof data!=='string'||data.length>512)return
-  let packet
-  try{packet=JSON.parse(data)}catch{return}
-  if(!packet||typeof packet.type!=='string'||packet.type==='connected')return
-  lastSeen=performance.now()
-  if(packet.type==='ping')send({type:'pong',at:packet.at,time:lastSeen})
-  else receive(packet)
- }
- live.onmessage=({data})=>{if(!closed&&data instanceof ArrayBuffer)snapshot(data)}
- return {send,close,
-  move(buffer){if(!closed&&live.readyState==='open'&&live.bufferedAmount<2048)live.send(buffer)},
-  async signal(offer){
-   if(offer)await pc.setRemoteDescription(offer)
-   const {type,sdp}=await gather(pc)
-   if(offer&&!ready&&!closed)timer=setTimeout(fail,180000)
-   return encode([1,world,event,type,sdp])
-  },
-  async accept(code){
-   const reply=decode(code,'answer',world)
-   if(reply.event!==event)throw Error('Wrong event')
-   await pc.setRemoteDescription(reply.description)
-   if(!ready&&!closed)timer=setTimeout(fail,23000)
+export async function directory(key,host,hooks){
+ const {Peer}=await import('peerjs')
+ const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))
+ const id='aero2-'+Array.from(new Uint8Array(bytes,0,16),v=>v.toString(16).padStart(2,'0')).join('')
+ const peer=new Peer(host?id:'guest-'+roomKey().replaceAll('_','a').replaceAll('-','b'))
+ let closed=false,connected=false
+ const links=new Set()
+ const timer=setTimeout(()=>hooks.error('Connection timed out. Check the invite and your network.'),30000)
+ function attach(conn){
+  if(!conn||closed)return
+  if(links.size>=10){conn.close();return}
+  let motion,dead=false,opened=false,seen=performance.now()
+  function close(){
+   if(dead)return
+   dead=true;links.delete(client);clearInterval(heartbeat)
+   conn.close()
+   if(!closed&&opened)hooks.leave(client)
   }
+  const heartbeat=setInterval(()=>{
+   if(performance.now()-seen>20000)return close()
+   if(opened)client.send({type:'ping',at:performance.now()})
+  },2000)
+  const client={close,
+   send(packet){if(conn.open&&!dead)conn.send(JSON.stringify(packet))},
+   move(buffer){
+    if(motion?.readyState==='open'&&motion.bufferedAmount<4096)motion.send(buffer)
+   }
+  }
+  links.add(client)
+  conn.on('open',()=>{
+   if(dead)return
+   opened=connected=true;clearTimeout(timer)
+   // PeerJS negotiates the reliable control channel. Use a second, unordered
+   // channel for replaceable snapshots on the same encrypted connection.
+   motion=conn.peerConnection.createDataChannel('motion',{negotiated:true,id:42,ordered:false,maxRetransmits:0})
+   motion.binaryType='arraybuffer'
+   motion.onmessage=({data})=>{if(!dead&&data instanceof ArrayBuffer)hooks.motion(client,data)}
+   hooks.enter(client)
+   client.send({type:'ping',at:performance.now()})
+  })
+  conn.on('data',data=>{
+   if(dead||typeof data!=='string'||data.length>4096)return
+   let p
+   try{p=JSON.parse(data)}catch{return}
+   if(!p||typeof p.type!=='string')return
+   seen=performance.now()
+   if(p.type==='ping')client.send({type:'pong',at:p.at,time:seen})
+   else if(p.type==='pong'){
+    const rtt=seen-p.at
+    if(!Number.isFinite(rtt)||rtt<0||rtt>5000||!Number.isFinite(p.time))return
+    if(client.ping==null||rtt<=client.ping)client.offset=p.time-(p.at+seen)/2
+    client.ping=client.ping==null?rtt:.75*client.ping+.25*rtt
+    hooks.clock(client)
+   }else hooks.message(client,p)
+  })
+  conn.on('close',close);conn.on('error',close)
+ }
+ peer.on('open',()=>{
+  if(closed)return
+  if(host){clearTimeout(timer);hooks.ready()}
+  else if(!connected)attach(peer.connect(id,{serialization:'raw',reliable:true}))
+ })
+ peer.on('connection',c=>host?attach(c):c.close())
+ peer.on('error',err=>{
+  if(closed||connected&&err.type!=='unavailable-id')return
+  if(host&&err.type==='webrtc')return
+  hooks.error(err.type==='peer-unavailable'?'Room not found. Ask the host for a current link.':'Could not connect to Aqua Link. Check WebRTC access and try again.')
+ })
+ peer.on('disconnected',()=>{
+  if(!closed&&host&&!peer.destroyed)setTimeout(()=>{if(!closed&&peer.disconnected&&!peer.destroyed)peer.reconnect()},1000)
+ })
+ return ()=>{
+  closed=true;clearTimeout(timer)
+  for(const c of links)c.close()
+  peer.destroy()
  }
 }
-
 // Absolute, independently decodable states allow dropping late packets.
 const fields=['s','x','v','h','angle','spin','pitch','roll','lift','travel','rpm','lat','impact']
 const effects=[null,'rush','grip','shield','wave']

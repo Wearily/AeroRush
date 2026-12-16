@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {decode,pack,unpack} from '../src/peer.js'
-import {follow} from '../src/duel.js'
+import {roomKey,invitation,pack,unpack} from '../src/peer.js'
+import {duel,follow,grid,seats} from '../src/duel.js'
 import {init} from '../src/physics.js'
 
 test('motion packets reject stale, malformed, wrong-round and out-of-bounds states',()=>{
@@ -29,11 +29,82 @@ test('remote prediction stops after 120 ms of missing packets and snaps on branc
  assert.equal(car.branch,true)
 })
 
-test('invites are scoped to a course, direction and data-only session',()=>{
- const token=(sdp='m=application 9 UDP/DTLS/SCTP webrtc-datachannel')=>Buffer.from(JSON.stringify([1,'vista',1,'offer',sdp])).toString('base64url')
- assert.equal(decode(token(),'offer','vista').event,1)
- assert.throws(()=>decode(token(),'answer','vista'))
- assert.throws(()=>decode(token(),'offer','peaks'))
- assert.throws(()=>decode(token('m=application 9\nm=audio 9'),'offer','vista'))
- assert.throws(()=>decode('bad token','offer','vista'))
+test('short invite pins the map and event without connection data',()=>{
+ const key=roomKey()
+ assert.equal(key.length,16)
+ assert.deepEqual(invitation('#r32'+key),{course:3,event:2,key})
+ assert.equal(invitation('#r32'+key+'?'),null)
+ assert.equal(invitation('#r0'),null)
+})
+test('all six seats start on a clear, staggered grid with different AI profiles',()=>{
+ const roster=seats()
+ roster[0].bot=false
+ const cars=grid(roster,{start:0})
+ assert.equal(new Set(cars.map(a=>[a.s,a.x].join())).size,6)
+ assert.deepEqual(cars.filter(a=>a.bot).map(a=>a.index),[0,1,2,3,4])
+})
+
+test('one invite supports six players, full rooms, AI substitution, scoring and rematches',async t=>{
+ const old=globalThis.location
+ globalThis.location=new URL('https://example.test/game/')
+ t.after(()=>{globalThis.location=old})
+ let hub
+ const users=[]
+ function create(){
+  const u={html:'',id:users.length}
+  users.push(u)
+  u.room=duel({
+   car:()=>({id:1,paint:{color:{getHex:()=>0x123456}}}),
+   pace:()=>2,button:a=>a,
+   show:()=>{u.html=u.room.panel()},begin:(r,b)=>{u.r=r;u.b=b},
+   result:()=>{},exit:()=>{},
+   async connect(key,host,hooks){
+    if(host){hub=hooks;hooks.ready();return ()=>{}}
+    const client={send:p=>queueMicrotask(()=>hub.message(other,structuredClone(p)))}
+    const other={offset:0,send:p=>queueMicrotask(()=>hooks.message(client,structuredClone(p))),close(){}}
+    hooks.enter(client)
+    return ()=>hub.leave(other)
+   }
+  })
+  return u
+ }
+ const flush=()=>new Promise(r=>setImmediate(r))
+ const host=create()
+ host.room.open()
+ host.room.action('duel-host0')
+ const invite=invitation(host.html.match(/#r00[\w-]{16}/)[0])
+ for(let i=1;i<7;i++)create().room.open(invite)
+ await flush()
+ assert.match(users.pop().html,/All six seats/)
+ for(const p of users)assert.match(p.html,/6 \/ 6/)
+ host.room.action('duel-launch')
+ await flush()
+ for(const p of users){
+  assert.equal(p.r.ai.length,5)
+  assert.equal(p.r.ai.some(a=>a.bot),false)
+  p.room.rendered()
+ }
+ await flush()
+ assert(users.every(u=>u.r.at===host.r.at&&u.r.at>0))
+ users.pop().room.stop()
+ await flush()
+ for(const p of users)assert.equal(p.r.ai.filter(a=>a.bot).length,1)
+ const bot=host.r.ai.find(a=>a.bot)
+ for(let i=0;i<80;i++)host.room.advance(host.b,1/120,.2)
+ assert(bot.v>0)
+ for(const u of users){
+  u.b.s=u.r.e.start+u.r.e.length+1
+  assert(u.room.advance(u.b,1/120,.2))
+ }
+ await flush()
+ for(const u of users)u.room.action('duel-again')
+ await flush()
+ assert.match(host.room.results(String),/duel-launch/)
+ host.room.action('duel-launch')
+ await flush()
+ for(const u of users){
+  assert.equal(u.r.ai.filter(a=>a.bot).length,1)
+  assert.equal(u.r.finished,false)
+ }
+ host.room.stop()
 })

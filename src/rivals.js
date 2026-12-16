@@ -151,6 +151,15 @@ function steer(a,dt,wet){
  control.turn=turn;control.gas=a.v<a.speed;control.brake=a.v>a.speed+1.7;control.boost=a.push&&a.v>6
  drive(a,control,wet,dt)
 }
+// Both solo rivals and room bots use the same tactical planner and controls.
+export function driveRival(a,e,pack,dt,wet){
+ a.planIn-=dt;a.passTime-=dt;a.defendTime-=dt;a.holdOff-=dt;a.finishAt=e.start+e.length;a.sprint=a.finishAt-185
+ if(updateItems(a,null,dt))a.wait=0
+ if(a.item)a.wait+=dt
+ if(a.planIn<=0){plan(a,pack,wet);a.planIn=.075}
+ steer(a,dt,wet)
+ if(a.s>=a.finishAt)a.finished=true
+}
 export function advanceRace(r,b,dt=step,wet=.16){
  r.elapsed+=dt
  const pack=r.pack
@@ -159,12 +168,7 @@ export function advanceRace(r,b,dt=step,wet=.16){
  pack.push(b)
  for(const car of pack)slipstream(car,pack,dt)
  for(const a of r.ai){
-  a.planIn-=dt;a.passTime-=dt;a.defendTime-=dt;a.holdOff-=dt;a.finishAt=r.e.start+r.e.length;a.sprint=a.finishAt-185
-  if(updateItems(a,null,dt))a.wait=0
-  if(a.item)a.wait+=dt
-  if(a.planIn<=0){plan(a,pack,wet);a.planIn=.075}
-  steer(a,dt,wet)
-  if(a.s>=r.e.start+r.e.length)a.finished=true
+  driveRival(a,r.e,pack,dt,wet)
   collision(b,a)
  }
  for(let i=0;i<r.ai.length;i++)for(let j=i+1;j<r.ai.length;j++){

@@ -21,13 +21,13 @@ Run `npm start` with Python 3 installed and open http://localhost:3000. The game
 ## Aqua Link multiplayer
 
 1. Open Race, choose a world, then select Aqua Link and an event.
-2. Send the private invite link to one trusted friend. Keep the host tab open.
-3. Your friend opens the link, selects Join invitation and sends the reply code back. Paste it into the host tab and press Connect.
-4. Press Start race once both drivers are connected. The countdown waits for both starting grids. Both players can request a rematch after finishing.
+2. Select **Copy link** and send the same private link to up to five friends. Opening it loads the right world and joins the room automatically.
+3. Check the six seats and press **Start race**. AI drivers fill every open seat. A full room or a race in progress rejects new arrivals.
+4. Keep the host tab open. If a guest leaves mid-race, an AI driver takes over that car. If the host leaves, the session ends. After the human players finish, everyone can ready up for a rematch.
 
-Aqua Link is a two-player, non-contact race. Drafting, power-ups and both cars’ garage choices carry through. Keep the tab in front while racing. The clock continues if you open the menu. Finish times come from each player's local clock. These friendly matches do not affect career progress.
+Aqua Link races are non-contact and include drafting, power-ups and each driver's car and paint. The clock continues while the menu is open. Each player's browser records their finish time. Multiplayer results do not affect career progress.
 
-The game exchanges connection information in the link fragment and reply code. It uses Cloudflare STUN to discover network addresses. The two browsers send driving updates directly over WebRTC, with a separate reliable channel for race events. There is no dedicated race server, matchmaking service or TURN relay. Share invitations privately because a direct connection can reveal your IP address. Some networks block direct connections. If that happens, try a different network and make a new invite.
+The invite contains a random room key in the URL fragment. Anyone with the link can join an open seat. Only share it with people you trust, as direct connections can reveal IP addresses. PeerJS Cloud handles signaling. WebRTC connects each player to the host, using a relay if necessary and available. The host browser simulates AI and distributes movement and race events. The game needs no dedicated race server. Restrictive networks and service outages can prevent connections.
 
 ## Frame timing
 

@@ -24,6 +24,7 @@ export const worlds=[
   races:[['Polar Run',.16,.51],['Halo Circuit',0,1],['Northern Lights GP',.64,2]]}
 ]
 const query=new URLSearchParams(globalThis.location?.search)
-export const world=worlds.find(w=>w.id===query.get('world'))||worlds[0]
+const invited=/^#r(\d)\d[\w-]{16}$/.exec(globalThis.location?.hash)
+export const world=(invited&&worlds[+invited[1]])||worlds.find(w=>w.id===query.get('world'))||worlds[0]
 export const vista=world.id==='vista',dusk=world.id==='marina'
 export const polar=world.id==='aurora',lotus=world.id==='lotus'

@@ -1,3 +1,4 @@
+import {invitation} from './peer.js'
 import {duel} from './duel.js'
 import {fleet} from './fleet.js'
 import {visibility} from './visibility.js'
@@ -250,6 +251,7 @@ const finish=flat(0xffffff,{map:texture(768,128,c=>{
  c.font='italic 900 78px Arial';c.textAlign='center';c.fillText('FINISH',384,90)
 })})
 const ai=[2,4,3,5,1].map((col,i)=>makeCar(i%2,paints[col]))
+const trafficModels=ai.slice(),onlineDrivers=new Map()
 const pacers=[36,54].map((s,i)=>({...init(i,s,i?3.6:-3.6),v:0,model:makeCar(i,paints[2+i*2])}))
 let race=null,mode='',keys={},wide=false,started=false,t=0,toastEnd=0,skyMode=0,wet=.27,orbit=0
 const input={gas:0,brake:0,turn:0,hand:false,boost:false}
@@ -286,7 +288,7 @@ function tick(dt){
  drive(body,c,wet,dt)
  if(updateItems(body,race?null:pacers,dt))chime(false)
  if(race){
-  if(race.net?online.advance(body,dt):advanceRace(race,body,dt,wet)){beginFinish(race,body)
+  if(race.net?online.advance(body,dt,wet):advanceRace(race,body,dt,wet)){beginFinish(race,body)
    if(race.level!=null)race.award=progress.record(race.level,race.result)
    openMenu('finish');return}
  }else for(let a of pacers){
@@ -335,8 +337,8 @@ function modelSync(){
  for(let w of wheels)w.rotation.set(-body.spin,w.position.z<0&&!podium.visible?-body.angle:0,0,'YXZ')
  for(let o of stops)o.material.opacity=body.braking?1:.51
  for(let o of player.streaks)o.material.opacity=podium.visible?0:(body.braking?.99:.38)*(1+wet*.4)
- for(let [i,a] of ai.entries()){
-  const driver=race?.net?(i===race.ai[0].id?race.ai[0]:null):race?.ai[i]
+ for(let [i,a] of trafficModels.entries()){
+  const driver=race?.net?race.ai[onlineDrivers.get(a)]:race?.ai[i]
   a.car.visible=!!driver&&!podium.visible&&abs(delta(driver.s,body.s))<250
   if(a.car.visible)trafficPose(a,driver)
  }
@@ -430,41 +432,37 @@ const menu=$('menu'),button=(a,text,c='')=>'<button class="'+c+'" data-act="'+a+
 const clock=x=>Math.floor(x/60)+':'+(x%60).toFixed(2).padStart(5,'0')
 let chapter=0
 let drag=null,hold=0,selection=world,difficulty=Number(sessionStorage.aeroPace??2)
-let duelResult,soloWeather
+let soloWeather
 const online=duel({
- button,show:()=>openMenu('duel'),car:()=>player,
- begin(next,side,remote){
+ button,show:()=>openMenu('duel'),car:()=>player,pace:()=>difficulty,
+ begin(next,local,roster){
   if(!race?.net)soloWeather=skyMode
-  race=next;duelResult=null
-  ai[remote.id].paint.color.setHex(remote.color)
+  race=next;onlineDrivers.clear()
+  // Guests can all choose the same model. Reuse the solo fleet and only
+  // allocate additional shells when the selected grid requires them.
+  race.ai.forEach((driver,i)=>{
+   let model=trafficModels.find(m=>m.id===driver.id&&!onlineDrivers.has(m))
+   if(!model){
+    model=makeCar(driver.id,paints[0])
+    model.car.traverse(o=>o.layers.enable(1))
+    trafficModels.push(model)
+   }
+   onlineDrivers.set(model,i)
+   model.paint.color.setHex(roster[driver.seat].color)
+  })
   t=0;skyMode=0;wet=.27;started=true;cam.fov=54
-  body=init(player.id,race.e.start,side);chase=body.bearing
+  body=local;chase=body.bearing
   openMenu('')
  },
- result(time,ready,other){
-  duelResult={time,ready,other}
-  openMenu('finish')
- },
+ result(){openMenu('finish')},
  exit(){
   if(race?.net){
-   ai[0].paint.color.setHex(paints[2]);ai[1].paint.color.setHex(paints[4])
-   skyMode=soloWeather;race=null;reset(0)
+   ai.forEach((a,i)=>a.paint.color.setHex(paints[[2,4,3,5,1][i]]))
+   onlineDrivers.clear();skyMode=soloWeather;race=null;reset(0)
   }
   openMenu('events')
  }
 })
-function onlineResults(){
- const {time,ready,other}=duelResult||{}
- const done=time!=null
- const title=!done?'Across the line':time===race.elapsed?'Dead heat':time>race.elapsed?'Victory!':'Second'
- let panel='<h1>'+title+'</h1><p>'+race.e.name+'<br>You　'+clock(race.elapsed)+'<br>Friend　'+(done?clock(time):'Still racing…')+'</p>'
- if(done){
-  if(ready&&other&&race.host)panel+=button('duel-launch','Start rematch','primary')
-  else if(!ready)panel+=button('duel-again',other?'Accept rematch':'Ready for rematch','primary')
-  else panel+='<p>'+(other?'Waiting for the host to start…':'Waiting for your friend…')+'</p>'
- }
- return panel+button('duel-back','Leave race')
-}
 function worldPicker(){
  return '<div class="worlds">'+worlds.map((w,i)=>{
   const points=w.anchors.map(([x,z])=>(x+30)+','+(z+302)).join(' ')
@@ -498,7 +496,7 @@ function openMenu(name){
  if(!name)return
  if(name==='duel')html= '<small>Aero Rush　/　'+world.name+'</small>'+online.panel()
  else if(name==='duelPause')html+='<h1>Aqua Link</h1><p>The race is still running.</p>'+button('go','Resume','primary')+button('duel-back','Leave race')
- else if(name==='finish'&&race.net)html+=onlineResults()
+ else if(name==='finish'&&race.net)html+=online.results(clock)
  else if(name==='career')html+=tour(progress,chapter,clock)+button('events','Quick race')+button('go','Back')
  else if(name==='radio')html+=radio.panel()
  else if(name==='pause'){
@@ -514,7 +512,7 @@ function openMenu(name){
   html+='<h1>'+c.name+' '+c.spec+'</h1><p>'+c.kg+' kg　 ·　 '+(c.axle*2).toFixed(2)+' m wheelbase<br>Drag to rotate the car</p>'+button('swap','Switch to '+cars[1-id].name+'　›')+'<div class="colors">'+palette().map((col,i)=>'<button aria-label="Paint '+i+'" data-act="paint'+i+'" style="background:radial-gradient(circle at 34% 16%,white,transparent 39%),linear-gradient(transparent,#001b4433),#'+col.toString(16).padStart(6,'0')+';'+(player.paint.color.getHex()===col?'outline:3px solid #b2ff00':'')+'"></button>').join('')+'</div>'+button('go','Drive　›','primary')
  }else if(name==='events'){
   html+=button('career','★　Career <span>'+progress.total()+' / 45　›</span>','tourLink')+'<h1>Choose a course</h1>'+worldPicker()+'<p>'+selection.tag+'</p>'
-  html+=button('duel','Aqua Link <span>Invite a friend　›</span>','tourLink')
+  html+=button('duel','Aqua Link <span>Invite friends　›</span>','tourLink')
   html+=button('pace','Rivals <span>'+difficulties[difficulty]+'　↻</span>')
   html+=selection.races.map(([name,start,length],i)=>button('start'+i,name+'<span>'+(length>=1?length+(length===1?' lap':' laps'):'Sprint')+'</span>',i===0?'primary':'')).join('')
   html+=button('explore','Free drive <span>›</span>')+button('go','Back')
@@ -530,7 +528,6 @@ function openMenu(name){
   html+=button('free','Free drive')
  }
  menu.innerHTML=html
- if(name==='duel')online.bind()
  if(name==='radio')radio.bind()
  if(name==='map')drawMap($('big'),true)
 }
@@ -837,10 +834,13 @@ function frame(now){
    let next=clamp(resolution+(avg>.024?-.1:avg<.017?.05:0),.6,1)
    if(next!==resolution){resolution=next;resize()}
   }
-  if(mode==='finish')for(let rem=dt;rem>0;rem-=step)rollOut(race,body,min(rem,step))
+  if(mode==='finish')for(let rem=dt;rem>0;rem-=step){
+   if(race.net)online.after(min(rem,step),wet)
+   rollOut(race,body,min(rem,step))
+  }
   if(mode==='duelPause')Object.assign(input,{turn:0,gas:0,brake:0,boost:false,hand:false})
   for(let rem=dt;rem>0&&(!mode||mode==='duelPause');rem-=step)tick(min(rem,step))
-  if(race?.net)online.transmit(body)
+  if(race?.net)online.transmit()
   atmosphere(dt);render(dt);if(!mode)hud()
   if(race?.net&&!race.grid)online.rendered()
   if(!mode||mode==='finish')radio.update(body,input,race?race.ai:pacers,wet,mode==='finish')
@@ -849,8 +849,11 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 frame(performance.now())
-if(arrival.hash==='#duel'||arrival.hash.startsWith('#duel=')){
- const invite=arrival.hash.slice(6)
- arrival.hash='';history.replaceState(null,'',arrival.href)
+// A same-page invitation can arrive as a fragment change without navigation.
+addEventListener('hashchange',()=>{if(invitation(location.hash))location.reload()})
+const invite=invitation(arrival.hash)
+if(arrival.hash==='#duel'||invite){
+ arrival.hash='';arrival.searchParams.set('world',world.id)
+ history.replaceState(null,'',arrival.href)
  online.open(invite)
 }
