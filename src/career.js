@@ -1,3 +1,4 @@
+import {courseBanner} from './previews.js'
 import {difficulties} from './rivals.js'
 import {worlds} from './worlds.js'
 
@@ -47,7 +48,7 @@ export function tour(progress,chapter,clock){
   '<div class="meter"><div style="width:'+100*count/45+'%"></div></div>'+
   '<div class="chapters">'+levels.filter((_,i)=>i%3===0).map(({course},j)=>
   '<button data-act="chapter'+j+'" aria-label="'+course.name+'" aria-pressed="'+(j===chapter)+'" style="--tint:'+course.color+'">'+(j+1)+'</button>').join('')+'</div>'+
-  '<h2>'+group[0].course.name+' <small>'+difficulties[group[0].pace]+'</small></h2>'
+  courseBanner(group[0].course,difficulties[group[0].pace])
  for(const [j,level] of group.entries()){
   const i=start+j,rec=progress.best(i),locked=!progress.available(i)
   html+='<button class="level '+(i===n?'primary':'')+'" data-act="level'+i+'" '+(locked?'disabled':'')+'>'+

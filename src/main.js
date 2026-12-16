@@ -1,3 +1,4 @@
+import {sceneThumb,routeThumb} from './previews.js'
 import {invitation,preconnect} from './peer.js'
 import {duel,grid,linkEvents} from './duel.js'
 import {fleet} from './fleet.js'
@@ -518,8 +519,7 @@ const online=duel({
 })
 function worldPicker(){
  return '<div class="worlds">'+worlds.map((w,i)=>{
-  const points=w.anchors.map(([x,z])=>(x+30)+','+(z+302)).join(' ')
-  return '<button data-act="select'+i+'" aria-pressed="'+(w===selection)+'" style="--accent:'+w.color+'"><svg viewBox="-35 -36 805 900"><polygon points="'+points+'" fill="none" stroke="currentColor" stroke-width="48" stroke-linejoin="round"/></svg>'+w.name+'</button>'
+  return '<button data-act="select'+i+'" aria-pressed="'+(w===selection)+'" style="--accent:'+w.color+'">'+sceneThumb(w)+routeThumb(w)+'<b>'+w.name.replace(' ','<br>')+'</b></button>'
  }).join('')+'</div>'
 }
 function travel(index,level,hash=""){
@@ -567,7 +567,7 @@ function openMenu(name){
   html+=button('career','★　Career <span>'+progress.total()+' / 45　›</span>','tourLink')+'<h1>Choose a course</h1>'+worldPicker()+'<p>'+selection.tag+'</p>'
   html+=button('duel','Aqua Link <span>Invite friends　›</span>','tourLink')
   html+=button('pace','Rivals <span>'+difficulties[difficulty]+'　↻</span>')
-  html+=selection.races.map(([name,start,length],i)=>button('start'+i,name+'<span>'+(length>=1?length+(length===1?' lap':' laps'):'Sprint')+'</span>',i===0?'primary':'')).join('')
+  html+=selection.races.map(([name,start,length],i)=>button('start'+i,routeThumb(selection,start,length)+name+'<span>'+(length>=1?length+(length===1?' lap':' laps'):'Sprint')+'</span>',i===0?'courseEvent primary':'courseEvent')).join('')
   html+=button('explore','Free drive <span>›</span>')+button('go','Back')
  }else if(name==='finish'){
   html+='<h1>'+['','Victory!','Second','Third','Fourth','Fifth','Sixth'][race.result.rank]+'</h1><p>'+race.e.name+'　 ·　 '+clock(race.result.elapsed)+'<br>Drift score　'+race.result.score+'</p>'

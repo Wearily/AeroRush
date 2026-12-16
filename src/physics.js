@@ -1,23 +1,9 @@
 import {world,vista,dusk,polar,lotus} from './worlds.js'
-import {CatmullRomCurve3,Vector3} from 'three'
+import {circuit} from './circuit.js'
 export const {PI,sin,cos,atan2,hypot,min,max,abs,sqrt}=Math,TAU=PI*2
 export const clamp=(x,a,b)=>max(a,min(b,x)),wrap=x=>atan2(sin(x),cos(x)),ease=(a,b,k,dt)=>a+(b-a)*(1-Math.exp(-k*dt))
 export const step=1/120
-const anchors=world.anchors
-const base=new CatmullRomCurve3(anchors.map(([x,z])=>new Vector3(x,0,z)),true)
-base.arcLengthDivisions=5000
-// Shape the reef slalom and the west climb without changing the start or bridge tangents.
-const controls=vista&&Array.from({length:150},(_,i)=>{
- const u=i/150,p=base.getPointAt(u),t=base.getTangentAt(u)
- let d=0
- for(const [middle,width,swing] of [[.431,.039,14],[.495,.042,-15],[.538,.039,9],[.764,.043,-17],[.823,.048,19],[.899,.042,-13]]){
-  const f=clamp((u-middle)/width,-1,1)
-  d+=swing*(1-f*f)**3
- }
- return p.add(new Vector3(-t.z*d,0,t.x*d))
-})
-const track=vista?new CatmullRomCurve3(controls,true):base
-track.arcLengthDivisions=5000
+const track=circuit(world)
 export const L=track.getLength(),mod=s=>(s%L+L)%L,delta=(a,b)=>mod(a-b+L/2)-L/2
 const smooth=t=>{let v=clamp(t,0,1);return v*v*(3-2*v)}
 const band=(a,b,c,d,t)=>smooth((t-a)/(b-a))*smooth((d-t)/(d-c))
