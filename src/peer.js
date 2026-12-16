@@ -12,25 +12,25 @@ export function invitation(hash){
 }
 // Negotiate an invitation while the scene and car models load. Keep control
 // events in order until the game can supply the selected car and lobby UI.
-export function preconnect(key,progress,connect=directory){
+export function preconnect(key,progress,connect=directory,hosting=false){
  let active=null
  const pending=[]
  const early={}
- for(const name of ['status','enter','clock','message','leave','error']){
+ for(const name of ['status','ready','enter','clock','message','leave','error']){
   early[name]=(...args)=>{
    if(active)return active[name](...args)
    if(name==='status')progress(args[0])
-   if(name==='enter')progress('Host found · Loading track…')
+   if(name==='enter'&&!hosting)progress('Host found · Loading track…')
    if(pending.length<32||name==='error'||name==='leave')pending.push([name,args])
   }
  }
  early.motion=(...args)=>active?.motion(...args)
- const opening=connect(key,false,early).catch(()=>{
+ const opening=connect(key,hosting,early).catch(()=>{
   early.error('Unable to connect. Check your browser and network, then try again.')
   return ()=>{}
  })
  return (id,host,hooks)=>{
-  if(active||host||id!==key)return connect(id,host,hooks)
+  if(active||host!==hosting||id!==key)return connect(id,host,hooks)
   active=hooks
   for(const [name,args] of pending)hooks[name](...args)
   pending.length=0

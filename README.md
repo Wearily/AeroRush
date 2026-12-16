@@ -15,7 +15,7 @@ Run `npm start` with Python 3 installed and open http://localhost:3000. The game
 - Start on the right. Use the entire track to overtake. At the two Aqua Vista forks, steer left onto the longer lime route with boost pads. Follow the white line on the map for the main racing line. Lime marks the alternatives.
 - Hold Q to look back from in front of the car. Release Q to return to the chase view. C toggles chase distance. R recovers the car on the right. The minimap rotates with the car’s heading. M opens the north-up map. Escape or P pauses. Weather options are in Pause.
 - Sound starts on a key press or tap. Tap the speaker to toggle mute. Press N to skip, or open Pause → Aero Radio for track controls, repeat, music, engine and overall game sound levels, and local file import. Personal additions stay on this page and clear when you reload or switch worlds. In Garage, drag the background to inspect a car, choose a paint and press Drive.
-- Select Race to choose a world, then an event or Free drive. Switching worlds loads a new page and keeps your car, paint and rival setting. Quick races default to Expert. Tap Rivals to cycle through Relaxed, Sport, Expert and Ace.
+- Select Race to choose a world, then an event or Free drive. Switching worlds loads a new page and keeps your car, paint and rival setting. Full circuits run for at least two laps. Sprints cover just the highlighted section. Quick races default to Expert. Tap Rivals to cycle through Relaxed, Sport, Expert and Ace.
 - After the finish, the results stay fixed while the car drives on through five moving camera shots. Free drive returns manual control at the current position.
 
 ## Aqua Link multiplayer
@@ -24,6 +24,7 @@ Run `npm start` with Python 3 installed and open http://localhost:3000. The game
 2. Select **Copy link** and send the same private link to up to five friends. Opening it loads the right world and joins the room automatically.
 3. Set a driver name, choose a car and pick a paint in the lobby. Everyone sees your selections. Names appear above human rivals on the track. The host can then press **Start race**. AI drivers fill every open seat. A full room or a race in progress rejects new arrivals.
 4. Keep the host tab open. If a guest leaves mid-race, an AI driver takes over that car. If the host leaves, the session ends. Each guest can select **Ready for rematch** as soon as they finish. The host can select **Start rematch** after crossing the line. Anyone who has not opted in sits out that round with an AI substitute and can select **Join next race** to return without another invite.
+5. After finishing, the host can choose **Change course**. Picking an event ends the round for everyone. The same world keeps the current connections. A different world reloads and reconnects the group automatically. Wait for the returning drivers before pressing **Start race**. Use the new lobby link for late arrivals.
 
 Aqua Link races include car-to-car contact, drafting, power-ups and each driver's car and paint. The clock continues while the menu is open. Each player's browser records their finish time. Cars continue on autopilot beyond the line and can no longer interfere with drivers still racing. Multiplayer results do not affect career progress.
 

@@ -21,12 +21,12 @@ test('motion packets reject stale, malformed, wrong-round and out-of-bounds stat
  assert.equal(unpack(pack({...car,v:555},2,7),2,1),undefined)
 })
 
-test('remote prediction stops after 120 ms of missing packets and snaps on branch changes',()=>{
+test('remote prediction coasts briefly, stops during outages and resets at forks',()=>{
  const car=init(),sample={...car,s:100,v:50,time:1}
  follow(car,sample,1.04,.016)
  assert.equal(car.s,102)
- for(let i=0;i<50;i++)follow(car,sample,6,.016)
- assert.ok(Math.abs(car.s-106)<.001)
+ for(let i=0;i<100;i++)follow(car,sample,6,.016)
+ assert.ok(Math.abs(car.s-115)<.001)
  follow(car,{...sample,branch:true,x:-6},1.04,.016)
  assert.equal(car.x,-6)
  assert.equal(car.branch,true)
@@ -90,7 +90,7 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
   u.room=duel({
    car:()=>({id:u.model,paint:{color:{getHex:()=>u.paint}}}),
    customize(id,color){u.model=id;u.paint=color??u.paint},
-   pace:()=>2,button:a=>a,
+   pace:()=>2,button:a=>a,moveRoom:(dest,host)=>{u.moved={dest,host}},
    show:()=>{u.html=u.room.panel()},begin:(r,b)=>{u.r=r;u.b=b},
    result:()=>{},exit:()=>{},
    async connect(key,host,hooks){
@@ -243,6 +243,43 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  assert.equal(receiver.r.finished,false)
  assert(host.r.ai.find(a=>a.seat===1).bot)
  assert(!host.r.ai.find(a=>a.seat===2).bot)
+ finish(host)
+ await flush()
+ assert.match(host.room.results(String),/duel-change/)
+ assert.doesNotMatch(sender.room.results(String),/duel-change/)
+ host.room.action('duel-change')
+ host.room.action('duel-world2')
+ assert.match(host.room.results(String),/Sunset<br>Marina/)
+ host.room.action('duel-cancel')
+ assert.equal(host.room.choosing,false)
+ host.room.action('duel-change')
+ host.room.action('duel-next3')
+ await flush()
+ for(const u of users){
+  assert.match(u.room.panel(),/Island Loop · 2 laps/)
+  assert.equal(u.room.nameFor(1),'Blue & Sky')
+ }
+ host.room.action('duel-launch')
+ await flush()
+ for(const u of users){
+  assert.equal(u.r.e.laps,2)
+  assert.equal(u.r.ai.filter(a=>a.bot).length,1)
+ }
+ host.b.s=L+1
+ assert.equal(host.room.advance(host.b,1/120,.2),false)
+ assert.equal(host.r.lap,2)
+ finish(host)
+ host.room.action('duel-change')
+ host.room.action('duel-world1')
+ host.room.action('duel-next4')
+ await flush()
+ await new Promise(resolve=>setTimeout(resolve,300))
+ assert.equal(host.moved.dest.course,1)
+ assert.equal(host.moved.dest.event,4)
+ for(const u of users){
+  assert.equal(u.moved.host,u===host)
+  assert.deepEqual(u.moved.dest,host.moved.dest)
+ }
  host.room.stop()
 })
 
@@ -313,17 +350,35 @@ test('lost seat requests retry on the same link and lobby disconnects recover on
  const {hooks,c}=peers[0]
  const roster=seats()
  roster[0].bot=roster[1].bot=false
- hooks.message(c,{type:'lobby',version:5,roster,seat:1})
+ hooks.message(c,{type:'lobby',version:6,roster,seat:1})
  t.mock.timers.tick(5000)
  assert(!room.connecting)
  assert.equal(sent.length,2)
  hooks.leave(c)
  assert.equal(peers.length,2)
  assert(room.connecting)
- hooks.message(c,{type:'lobby',version:5,roster,seat:1})
+ hooks.message(c,{type:'lobby',version:6,roster,seat:1})
  assert(room.connecting)
  peers[1].hooks.leave(peers[1].c)
  assert.match(room.panel(),/duel-retry/)
  assert.equal(peers.length,2)
  room.stop()
+})
+
+test('variable packet delays and short blackouts do not freeze or jump a moving rival',()=>{
+ const car=init(0,0,0)
+ let sample
+ for(let frame=0;frame<600;frame++){
+  const t=frame/60,at=t-[.05,.083,.1,.12,.05,.13,.06,.04][frame%8]
+  if(!sample||at>sample.time&&frame%120<107){
+   sample={...init(0,at*65,3*Math.sin(at*2)),time:at,v:65,lat:6*Math.cos(at*2)}
+  }
+  const before=car.s
+  follow(car,sample,t,1/120)
+  follow(car,sample,t,1/120)
+  if(frame>30){
+   assert.ok(car.s-before>.1&&car.s-before<1.5)
+   assert.ok(Math.abs(car.x-3*Math.sin(2*t))<1.5)
+  }
+ }
 })

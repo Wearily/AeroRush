@@ -39,3 +39,15 @@ test('all five chapters, paint thresholds and final completion survive reloads',
  assert.ok(!final.available(15))
  assert.deepEqual(final.paints(),rewards.map(r=>r.color))
 })
+
+test('extending a circuit preserves stars without comparing old one-lap best times',()=>{
+ const s=store()
+ s.setItem('',JSON.stringify({'vista-3':{stars:3,time:42}}))
+ const run=career(s)
+ assert.equal(run.total(),3)
+ assert.equal(run.best(2).time,undefined)
+ run.record(0,{rank:1,elapsed:30})
+ run.record(1,{rank:1,elapsed:35})
+ run.record(2,{rank:4,elapsed:91})
+ assert.deepEqual(career(s).best(2),{stars:3,time:91,laps:2})
+})

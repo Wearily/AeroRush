@@ -25,3 +25,8 @@ export function sceneThumb(world){
 export function courseBanner(world,detail=''){
  return '<div class="courseBanner" style="--accent:'+world.color+'">'+sceneThumb(world)+routeThumb(world)+'<b>'+world.name+(detail?'<small>'+detail+'</small>':'')+'</b></div>'
 }
+export function worldPicker(worlds,selection,prefix='select'){
+ return '<div class="worlds">'+worlds.map((w,i)=>{
+  return '<button data-act="'+prefix+i+'" aria-pressed="'+(w===selection)+'" style="--accent:'+w.color+'">'+sceneThumb(w)+routeThumb(w)+'<b>'+w.name.replace(' ','<br>')+'</b></button>'
+ }).join('')+'</div>'
+}

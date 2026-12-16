@@ -1,4 +1,4 @@
-import {sceneThumb,routeThumb} from './previews.js'
+import {worldPicker,routeThumb} from './previews.js'
 import {invitation,preconnect} from './peer.js'
 import {duel,grid,linkEvents} from './duel.js'
 import {fleet} from './fleet.js'
@@ -22,8 +22,15 @@ import {sin,cos,PI,TAU,L,offset,pathHeading,lane,forks,abs,min,max,hypot,depth,m
 import {scape} from './scape.js'
 const $=id=>document.getElementById(id)
 const arrival=new URL(location.href),invite=invitation(arrival.hash)
+let handoff
+try{
+ const saved=JSON.parse(sessionStorage.aeroHandoff||'null')
+ if(invite&&saved?.key===invite.key)handoff=saved
+}catch{}
+const hosting=handoff?.seat===0
+sessionStorage.removeItem('aeroHandoff')
 const connection=invite&&linkEvents[invite.event]&&worlds[invite.course]===world
- ?preconnect(invite.key,text=>{$('status').textContent=text}):undefined
+ ?preconnect(invite.key,text=>{$('status').textContent=text},undefined,hosting):undefined
 $('status').textContent='Loading '+world.name+'…'
 document.title='Aero Rush — '+world.name
 const scene=new T.Scene(),cam=new T.PerspectiveCamera(54,1,.085,1700)
@@ -472,6 +479,17 @@ let pendingPreview,previewId=0,priming=false
 const online=duel({
  connect:connection,picked:()=>chime(false),button,show:()=>openMenu('duel'),car:()=>player,pace:()=>difficulty,
  paints:palette,
+ moveRoom({course,event,key},host,profile){
+  mode='moving'
+  const url=new URL(location.href)
+  url.searchParams.set('world',worlds[course].id)
+  url.hash='r'+course+event+key
+  sessionStorage.aeroHandoff=JSON.stringify({key,...profile})
+  sessionStorage.aeroGarage=JSON.stringify([player.id,...vehicles.map(v=>v.paint.color.getHex())])
+  $('status').textContent='Moving lobby to '+worlds[course].name+'…'
+  $('loader').hidden=false
+  location.replace(url.href)
+ },
  customize(id,color){
   player=vehicles[id];body.id=id
   if(color!=null)player.paint.color.setHex(color)
@@ -517,11 +535,6 @@ const online=duel({
   openMenu('events')
  }
 })
-function worldPicker(){
- return '<div class="worlds">'+worlds.map((w,i)=>{
-  return '<button data-act="select'+i+'" aria-pressed="'+(w===selection)+'" style="--accent:'+w.color+'">'+sceneThumb(w)+routeThumb(w)+'<b>'+w.name.replace(' ','<br>')+'</b></button>'
- }).join('')+'</div>'
-}
 function travel(index,level,hash=""){
  radio.travel()
  const url=new URL(location.href);url.hash=hash
@@ -538,14 +551,14 @@ function openMenu(name){
  if(!name&&race?.finished)name='finish'
  if(name==='events'&&mode!=='events')selection=world
  if(name==='career'&&mode!=='career')chapter=min(4,Math.floor(progress.next()/3))
- menu.classList.toggle('duel',name==='duel')
+ menu.classList.toggle('duel',name==='duel'||name==='finish'&&online.choosing)
  menu.classList.toggle('career',name==='career')
  menu.classList.toggle('courses',name==='events')
- menu.classList.toggle('results',name==='finish')
+ menu.classList.toggle('results',name==='finish'&&!online.choosing)
  menu.classList.toggle('showroom',name==='garage')
  menu.classList.toggle('atlas',name==='map')
  mode=name;menu.hidden=!mode;$('hud').hidden=!!mode;keys={};radio.menu(name)
- let html='<small>Aero Rush　/　'+(name==='events'?selection.name:zone())+'</small>'
+ let html='<small>Aero Rush　/　'+(online.choosing?'Aqua Link':name==='events'?selection.name:zone())+'</small>'
  if(!name)return
  if(name==='duel')html= '<small>Aero Rush　/　'+world.name+'</small>'+online.panel()
  else if(name==='duelPause')html+='<h1>Aqua Link</h1><p>The race is still running.</p>'+button('go','Resume','primary')+button('duel-back','Leave race')
@@ -564,7 +577,7 @@ function openMenu(name){
   let id=player.id,c=cars[id]
   html+='<h1>'+c.name+' '+c.spec+'</h1><p>'+c.kg+' kg　 ·　 '+(c.axle*2).toFixed(2)+' m wheelbase<br>Drag to rotate the car</p>'+button('swap','Switch to '+cars[1-id].name+'　›')+'<div class="colors">'+palette().map((col,i)=>'<button aria-label="Paint '+i+'" data-act="paint'+i+'" style="background:radial-gradient(circle at 34% 16%,white,transparent 39%),linear-gradient(transparent,#001b4433),#'+col.toString(16).padStart(6,'0')+';'+(player.paint.color.getHex()===col?'outline:3px solid #b2ff00':'')+'"></button>').join('')+'</div>'+button('go','Drive　›','primary')
  }else if(name==='events'){
-  html+=button('career','★　Career <span>'+progress.total()+' / 45　›</span>','tourLink')+'<h1>Choose a course</h1>'+worldPicker()+'<p>'+selection.tag+'</p>'
+  html+=button('career','★　Career <span>'+progress.total()+' / 45　›</span>','tourLink')+'<h1>Choose a course</h1>'+worldPicker(worlds,selection)+'<p>'+selection.tag+'</p>'
   html+=button('duel','Aqua Link <span>Invite friends　›</span>','tourLink')
   html+=button('pace','Rivals <span>'+difficulties[difficulty]+'　↻</span>')
   html+=selection.races.map(([name,start,length],i)=>button('start'+i,routeThumb(selection,start,length)+name+'<span>'+(length>=1?length+(length===1?' lap':' laps'):'Sprint')+'</span>',i===0?'courseEvent primary':'courseEvent')).join('')
@@ -992,7 +1005,7 @@ priming=island
 if(arrival.hash==='#duel'||invite){
  arrival.hash='';arrival.searchParams.set('world',world.id)
  history.replaceState(null,'',arrival.href)
- online.open(invite)
+ online.open(invite,handoff)
  $('loader').hidden=true
 }
 if(priming){

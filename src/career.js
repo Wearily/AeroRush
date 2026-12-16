@@ -22,7 +22,12 @@ const slot='aeroCareer1'
 export function career(storage){
  let records={},saved=true
  try{records=JSON.parse(storage.getItem(slot)||'{}')||{}}catch{saved=false}
- const best=i=>records[levels[i].key]
+ // Keep stars and unlocks from one-lap records without comparing incompatible times.
+ const extended=i=>['vista-3','peaks-0','marina-2','lotus-1','aurora-1'].includes(levels[i].key)
+ const best=i=>{
+  const rec=records[levels[i].key]
+  return rec&&extended(i)&&!rec.laps?{stars:rec.stars}:rec
+ }
  const total=()=>levels.reduce((n,_,i)=>n+(best(i)?.stars||0),0)
  function next(){
   const n=levels.findIndex((_,i)=>!best(i))
@@ -33,10 +38,11 @@ export function career(storage){
   if(!available(i))throw Error('Locked level')
   const old=best(i),before=total(),stars=rank===1?3:rank<=3?2:1
   const score={stars:Math.max(stars,old?.stars||0),time:Math.min(elapsed,old?.time??Infinity)}
+  if(extended(i))score.laps=levels[i].course.races[levels[i].event][2]
   records[levels[i].key]=score
   try{storage.setItem(slot,JSON.stringify(records));saved=true}catch{saved=false}
   const earned=rewards.find(r=>before<r.at&&total()>=r.at)
-  return {stars,earned,improved:!!old&&elapsed<old.time,saved}
+  return {stars,earned,improved:old?.time!=null&&elapsed<old.time,saved}
  }
  return {best,total,next,available,record,paints:()=>rewards.filter(r=>total()>=r.at).map(r=>r.color)}
 }
@@ -52,7 +58,7 @@ export function tour(progress,chapter,clock){
  for(const [j,level] of group.entries()){
   const i=start+j,rec=progress.best(i),locked=!progress.available(i)
   html+='<button class="level '+(i===n?'primary':'')+'" data-act="level'+i+'" '+(locked?'disabled':'')+'>'+
-    '<em>'+(i+1)+'</em><div>'+level.name+'<small>'+(rec?'Best　'+clock(rec.time):locked?'Finish level '+i:'Start race　›')+'</small></div>'+starRow(rec?.stars||0)+'</button>'
+    '<em>'+(i+1)+'</em><div>'+level.name+'<small>'+(rec?.time!=null?'Best　'+clock(rec.time):locked?'Finish level '+i:'Start race　›')+'</small></div>'+starRow(rec?.stars||0)+'</button>'
  }
  return html+'<p>★ Finish　　 ★★ Podium　　 ★★★ Win</p><div class="reward">'+(goal?'Next paint　'+goal.name+'　·　'+goal.at+' ★':'All four special paints unlocked')+'</div></div>'
 }
