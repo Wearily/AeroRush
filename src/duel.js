@@ -2,8 +2,14 @@ import {coast} from './finish.js'
 import {applyPulse,pickupField,pickups,powers} from './drops.js'
 import {roomKey,directory,pack,unpack} from './peer.js'
 import {world,worlds} from './worlds.js'
-import {events,init,L,pathHeading,clamp,wrap,ease,slipstream,lane,delta,collision} from './physics.js'
+import {events as baseEvents,init,L,pathHeading,clamp,wrap,ease,slipstream,lane,delta,collision} from './physics.js'
 import {resetRace,driveRival} from './rivals.js'
+
+// Append host options so existing short links retain their event indices.
+export const linkEvents=baseEvents.concat(world.linkGP.map(([name,laps])=>({name,laps,start:0,length:laps*L})))
+function distance(e){
+ return (e.laps>1?e.laps+' laps':e.length<L?'Sprint':'1 lap')+' · '+(e.length/1000).toFixed(2)+' km'
+}
 
 const now=()=>performance.now()
 const field=id=>globalThis.document?.getElementById(id)
@@ -40,6 +46,7 @@ export function follow(car,sample,elapsed,dt){
 }
 
 export function duel({button,show,car,begin,exit,result,pace,preview,picked,paints=()=>colors,customize,connect=directory}){
+ const events=linkEvents
  let stopNetwork,generation=0,state,notice='',host,key,event,code,roster,me,server
  const clients=new Map()
  let retryInvite,nickname='',rejoined=false
@@ -379,11 +386,11 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,pain
   if(state==='standby')return title+'<p>The host started a rematch. AI is driving in your place this round.</p>'+
    (ready.has(me)?'<p>Ready for the next race. Waiting for the host…</p>':button('duel-again','Join next race','primary'))+button('duel-back','Leave room')
   if(state==='pick')return title+'<p>Invite up to five friends with one link. AI drivers fill open seats. Keep the host tab open during the race.</p>'+
-   events.map((e,i)=>button('duel-host'+i,e.name+' <span>Host ›</span>',i?'':'primary')).join('')+button('duel-back','Back to courses')
+   events.map((e,i)=>button('duel-host'+i,'<span>Host ›</span>'+e.name+'<em>'+distance(e)+'</em>',i?'linkEvent':'linkEvent primary')).join('')+button('duel-back','Back to courses')
   const input='<label class="invite">Driver name<input id="driverName" maxlength="16" placeholder="Your name" autocomplete="nickname" value="'+htmlName(nickname)+'"></label>'
   if(state!=='room')return title+input+(state==='wait'?garage():'')+'<p id="linkStatus" role="status">'+notice+'</p>'+(state==='error'&&retryInvite?button('duel-retry','Retry invite','primary'):'')+button('duel-back',state==='error'?'Back to courses':'Cancel')
   const count=roster.filter(r=>!r.bot).length
-  return title+'<small>'+events[event].name+' · '+count+' / 6 players</small>'+
+  return title+'<small>'+events[event].name+' · '+distance(events[event])+'</small><div class="seatCount">'+count+' / 6 players</div>'+
    input+garage()+'<p>Share only with trusted friends. Direct connections can reveal IP addresses.</p>'+
    (!host?'<div class="route" id="linkRoute">'+routeLabel()+'</div>':'')+
    '<div class="invite"><input id="token" readonly aria-label="Room link" value="'+code+'">'+button('duel-copy','Copy link','primary')+'</div>'+

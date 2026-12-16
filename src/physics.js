@@ -104,7 +104,7 @@ export function route(b,prev){
  if(offset(b.s)===0)b.branch=false
 }
 export function init(id=0,s=0,x=3.6){
- return {s,x,tow:0,draft:0,travel:0,springSpeed:0,lift:0,rise:0,roadSpeed:null,bodyPitch:null,bodyBank:null,cameraPitch:null,cameraBank:null,bearing:heading(s),branch:false,pad:0,h:0,id,v:0,yaw:0,lat:0,steer:0,angle:0,drift:0,slip:0,rpm:920,gear:1,spin:0,pitch:0,roll:0,dive:0,lean:0,shock:0,boost:1,nitro:false,slide:false,score:0,chain:0,still:0,impact:0,braking:false}
+ return {s,x,tow:0,draft:0,travel:0,springSpeed:0,lift:0,rise:0,roadSpeed:null,bodyPitch:null,bodyBank:null,cameraPitch:null,cameraBank:null,bearing:heading(s),branch:false,pad:0,h:0,id,v:0,yaw:0,lat:0,steer:0,angle:0,drift:0,slip:0,rpm:920,gear:1,spin:0,pitch:0,roll:0,dive:0,lean:0,shock:0,boost:1,nitro:false,slide:false,driftGain:0,driftAge:1,driftCharging:false,score:0,chain:0,still:0,impact:0,braking:false}
 }
 export const limit=8.85
 // Integrate in world space. The track coordinates only locate pavement, rails and lap progress.
@@ -221,8 +221,16 @@ export function drive(b,c,wet,dt=step){
  b.steer=turn?ease(b.steer,turn,b.steer*turn<0?24:13-speed*.052,dt):0
  b.nitro=!!(c.boost&&c.gas&&!c.brake&&b.v>4&&b.boost>.005)
  const orchid=b.active==='orchid',current=b.active==='current'
+ const before=b.boost
  const recharge=b.slide?(orchid?.84:.37):.078+.23*b.draft
  b.boost=b.active==='solar'?1:clamp(b.boost+dt*(b.nitro?-.34:c.boost?0:recharge),0,1)
+ // Count only charge actually deposited by the slide, before any pad bonus.
+ b.driftCharging=b.slide&&b.active!=='solar'&&b.boost>before
+ if(b.slide){
+  if(b.driftAge>.52)b.driftGain=0
+  if(b.driftCharging)b.driftGain+=b.boost-before
+  b.driftAge=0
+ }else b.driftAge=min(1,b.driftAge+dt)
  b.pad=max(0,b.pad-dt)
  if((!vista||b.branch)&&abs(b.x)<4&&pads.some(s=>abs(mod(b.s)-s)<7)&&b.v>8){b.pad=1.72;b.boost=min(1,b.boost+dt*.85)}
  const hand=c.hand&&b.v>12,leaf=b.active==='grip'

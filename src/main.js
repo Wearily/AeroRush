@@ -1,5 +1,5 @@
 import {invitation,preconnect} from './peer.js'
-import {duel,grid} from './duel.js'
+import {duel,grid,linkEvents} from './duel.js'
 import {fleet} from './fleet.js'
 import {visibility} from './visibility.js'
 import {difficulties} from './rivals.js'
@@ -21,7 +21,7 @@ import {sin,cos,PI,TAU,L,offset,pathHeading,lane,forks,abs,min,max,hypot,depth,m
 import {scape} from './scape.js'
 const $=id=>document.getElementById(id)
 const arrival=new URL(location.href),invite=invitation(arrival.hash)
-const connection=invite&&events[invite.event]&&worlds[invite.course]===world
+const connection=invite&&linkEvents[invite.event]&&worlds[invite.course]===world
  ?preconnect(invite.key,text=>{$('status').textContent=text}):undefined
 $('status').textContent='Loading '+world.name+'…'
 document.title='Aero Rush — '+world.name
@@ -483,7 +483,7 @@ const online=duel({
   const draw=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
    if(ticket!==previewId||mode!=='duel'||!$('token'))return
    const oldRace=race,oldBody=body,oldChase=chase
-   const e=events[index],drivers=grid(roster,e,difficulty)
+   const e=linkEvents[index],drivers=grid(roster,e,difficulty)
    race={e,net:true,ai:drivers.filter(a=>a.seat!==seat)}
    assignModels(roster)
    body=drivers[seat];chase=body.bearing
@@ -733,10 +733,21 @@ dial.width=dial.height=460
   if(j%10===0){c.font='italic bold 26px Arial';c.fillText(j*5,155*cos(a),155*sin(a)+8)}
  }
 }
-let lastSpeed,lastGear,lastBoost
+let lastSpeed,lastGear,lastBoost,lastCharging
 function drawGauge(){
  const v=Math.round(abs(body.v)*3.6),gear=body.v<0?'R':'G'+body.gear
- if(v===lastSpeed&&gear===lastGear&&body.boost===lastBoost)return
+ const charging=body.driftCharging
+ const badge=$('driftTurbo'),full=body.boost===1&&body.driftAge===0
+ const visible=body.driftAge<.95&&!body.nitro&&(body.driftGain>0||full)
+ hide(badge,!visible)
+ if(visible){
+  const pct=Math.round(body.driftGain*100)
+  label(badge.firstElementChild,full?'TURBO FULL':'DRIFT TURBO')
+  label(badge.lastElementChild,body.driftGain>0?(pct?'+'+pct+'%':'<1%'):'')
+  badge.classList.toggle('charging',charging)
+ }
+ if(v===lastSpeed&&gear===lastGear&&body.boost===lastBoost&&charging===lastCharging)return
+ lastCharging=charging
  lastSpeed=v;lastGear=gear;lastBoost=body.boost
  const c=$('gauge').getContext('2d')
  c.setTransform(1,0,0,1,230,230);c.clearRect(-230,-230,460,460);c.fillStyle='#fff';c.textAlign='center'
@@ -746,7 +757,16 @@ function drawGauge(){
  c.font='italic 1000 98px Arial';c.fillText(v,0,107);c.font='italic bold 31px Arial';c.fillText('km/h',0,146)
  c.fillStyle='#bbff4a';c.fillText(gear,0,-55)
  c.lineWidth=13
- for(let [n,col] of [[1,'#003960'],[body.boost,'#76ffff']]){c.beginPath();c.arc(0,0,196,.308*PI,(.308+n*.384)*PI);c.strokeStyle=col;c.stroke()}
+ const start=.308*PI,end=start+body.boost*.384*PI
+ c.beginPath();c.arc(0,0,196,start,.692*PI);c.strokeStyle='#003960';c.stroke()
+ c.beginPath();c.arc(0,0,196,start,end)
+ if(charging){
+  c.save();c.lineCap='round';c.shadowColor='#aaff00';c.shadowBlur=24
+  c.lineWidth=23;c.strokeStyle='#aaff18';c.stroke()
+  c.lineWidth=8;c.strokeStyle='#f5ffca';c.stroke()
+  c.beginPath();c.arc(196*cos(end),196*sin(end),14,0,TAU);c.fillStyle='white';c.fill()
+  c.restore()
+ }else{c.strokeStyle='#76ffff';c.stroke()}
 }
 function label(node,value){
  if(node.textContent!==String(value))node.textContent=value

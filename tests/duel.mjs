@@ -2,8 +2,9 @@ import {collect,zones} from '../src/drops.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {directory,preconnect,roomKey,invitation,pack,unpack} from '../src/peer.js'
-import {driverName,duel,follow,grid,seats} from '../src/duel.js'
+import {linkEvents,driverName,duel,follow,grid,seats} from '../src/duel.js'
 import {beginFinish,rollOut} from '../src/finish.js'
+import {worlds} from '../src/worlds.js'
 import {init,collision,delta,L} from '../src/physics.js'
 
 test('motion packets reject stale, malformed, wrong-round and out-of-bounds states',()=>{
@@ -29,6 +30,23 @@ test('remote prediction stops after 120 ms of missing packets and snaps on branc
  follow(car,{...sample,branch:true,x:-6},1.04,.016)
  assert.equal(car.x,-6)
  assert.equal(car.branch,true)
+})
+
+test('every multiplayer GP fits a short invite and the picker shows total distance',()=>{
+ for(const [course,w] of worlds.entries()){
+  assert.equal(w.linkGP.length,2)
+  const laps=new Set(w.races.map(r=>r[2]))
+  for(const [i,[name,length]] of w.linkGP.entries()){
+   assert.ok(name&&length>=2&&!laps.has(length))
+   laps.add(length)
+   const event=w.races.length+i,key=roomKey()
+   assert.deepEqual(invitation('#r'+course+event+key),{course,event,key})
+  }
+ }
+ const room=duel({button:(a,text)=>text,show(){}})
+ room.open()
+ const panel=room.panel()
+ for(const e of linkEvents)assert.ok(panel.includes(e.name)&&panel.includes((e.length/1000).toFixed(2)+' km'))
 })
 
 test('short invite pins the map and event without connection data',()=>{
@@ -88,12 +106,15 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  const flush=()=>new Promise(r=>setImmediate(r))
  const host=create()
  host.room.open()
- host.room.action('duel-host0')
- const invite=invitation(host.html.match(/#r00[\w-]{16}/)[0])
+ host.room.action('duel-host5')
+ const invite=invitation(host.html.match(/#r05[\w-]{16}/)[0])
  for(let i=1;i<7;i++)create().room.open(invite)
  await flush()
  assert.match(users.pop().html,/All six seats/)
- for(const p of users)assert.match(p.html,/6 \/ 6/)
+ for(const p of users){
+  assert.match(p.html,/6 \/ 6/)
+  assert.ok(p.html.includes('4 laps · '+(4*L/1000).toFixed(2)+' km'))
+ }
  host.room.action('duel-car0')
  users[1].room.action('duel-car0')
  users[1].room.action('duel-paint2')
@@ -114,6 +135,7 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  // No render calls or readiness packets, including for background tabs.
  assert(host.r.at>=before+3000&&host.r.at<=performance.now()+3000)
  for(const p of users){
+  assert.equal(p.r.e.length,4*L)
   assert.equal(p.r.ai.length,5)
   assert.equal([p.b,...p.r.ai].find(a=>a.seat===1).id,0)
   assert.equal(p.r.ai.some(a=>a.bot),false)

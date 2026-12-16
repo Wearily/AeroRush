@@ -9,7 +9,7 @@ A Frutiger Aero arcade racer built with Three.js and original Blender models. Th
 Run `npm start` with Python 3 installed and open http://localhost:3000. The game directory is a standalone static website. Use HTTPS or localhost for WebGPU. A browser with hardware-accelerated WebGL 2 can run the fallback. A lost WebGPU device reloads the game in WebGL 2 for the remainder of that tab's session, clearing the current drive.
 
 - WASD or arrow keys steer, accelerate and brake. Hold brake at a stop for reverse.
-- Steer and hold Space above 12 m/s to initiate a slide. Release Space and briefly countersteer to catch the rear, then straighten to bank points. Shift boosts under throttle. Drifting recharges the boost meter more quickly.
+- Steer and hold Space above 12 m/s to initiate a slide. Release Space and briefly countersteer to catch the rear, then straighten to bank points. Shift boosts under throttle. The turbo meter glows lime as you drift and the percentage above the dial shows how much of the tank that slide has refilled.
 - Draft behind a moving rival to gain speed and refill boost. Pull alongside as the slipstream bar fills. Side arrows turn orange when another car is very close.
 - On a standard gamepad, use the left stick for steering and the right and left triggers for throttle and brake. With Xbox labels, A boosts, B drifts, X uses an item, Y recovers and Start pauses.
 - Start on the right. Use the entire track to overtake. At the two Aqua Vista forks, steer left onto the longer lime route with boost pads. Follow the white line on the map for the main racing line. Lime marks the alternatives.
@@ -20,7 +20,7 @@ Run `npm start` with Python 3 installed and open http://localhost:3000. The game
 
 ## Aqua Link multiplayer
 
-1. Open Race, choose a world, then select Aqua Link and an event.
+1. Open Race, choose a world, then select Aqua Link and an event. Each world includes two extra multiplayer Grands Prix. The picker and lobby show total race distance in kilometres.
 2. Select **Copy link** and send the same private link to up to five friends. Opening it loads the right world and joins the room automatically.
 3. Set a driver name, choose a car and pick a paint in the lobby. Everyone sees your selections. Names appear above human rivals on the track. The host can then press **Start race**. AI drivers fill every open seat. A full room or a race in progress rejects new arrivals.
 4. Keep the host tab open. If a guest leaves mid-race, an AI driver takes over that car. If the host leaves, the session ends. Each guest can select **Ready for rematch** as soon as they finish. The host can select **Start rematch** after crossing the line. Anyone who has not opted in sits out that round with an AI substitute and can select **Join next race** to return without another invite.
