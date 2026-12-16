@@ -116,6 +116,15 @@ async function openPeer(key,host,hooks){
    }
   }
   links.add(client)
+  // A completed gather with no local addresses cannot start a direct link.
+  // Signal this immediately instead of spending the full timeout on each try.
+  if(!host)conn.peerConnection?.addEventListener('icecandidate',event=>{
+   if(event.candidate||closed||dead||opened)return
+   const sdp=conn.peerConnection?.localDescription?.sdp
+   if(sdp&&!/^a=candidate:/m.test(sdp)){
+    hooks.error('This browser found no WebRTC route. Try a different network or browser.')
+   }
+  })
   conn.on('open',()=>{
    if(dead)return
    opened=connected=true;seen=performance.now();clearTimeout(timer)
