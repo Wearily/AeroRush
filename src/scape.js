@@ -273,11 +273,25 @@ export function scape(scene,assets,distant){
  function template(key,list,parent,override=null){
   const obj=assets.getObjectByName(key),cheap=distant?.getObjectByName(key+'Distant')
   const tower=key.startsWith('Atrium'),marine=!!override&&parent!==world
+  // Pool matching scenery across cells while retaining each cell's exact
+  // near/far decision. Keep singletons on their original shader path.
+  const pools=new Map()
+  function add(cell,g,m,batch){
+   if(parent.userData.moving||batch.length<2||m.transparent)return copies(cell,g,m,batch)
+   const key=g.id+'/'+m.id
+   if(!pools.has(key))pools.set(key,{g,m,items:[],cells:[]})
+   const pool=pools.get(key)
+   for(const item of batch){pool.items.push(item);pool.cells.push(cell)}
+  }
   for(const batch of cells(list,marine?49:76)){
    const {near,far}=cheap||tower?levelPair(parent,batch,marine?39:key==='Lava'?132:171):{near:parent}
-   obj.traverse(o=>{if(o.isMesh)copies(near,o.geometry,override||o.material,batch)})
-   if(tower)copies(far,...distantTower(key),batch)
-   if(cheap)cheap.traverse(o=>{if(o.isMesh)copies(far,o.geometry,override||o.material,batch)})
+   obj.traverse(o=>{if(o.isMesh)add(near,o.geometry,override||o.material,batch)})
+   if(tower)add(far,...distantTower(key),batch)
+   if(cheap)cheap.traverse(o=>{if(o.isMesh)add(far,o.geometry,override||o.material,batch)})
+  }
+  for(const pool of pools.values()){
+   const mesh=copies(parent,pool.g,pool.m,pool.items)
+   mesh.userData.cells=pool.cells
   }
  }
  if(!vista){

@@ -96,3 +96,21 @@ test('shared shader capacity never adds spare instances to a draw',()=>{
   assert.ok(mesh.boundingSphere.center.z< -10)
  }
 })
+
+test('pooled scenery follows independent near and far switches without moving the camera',()=>{
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.1,100),mirror=cam.clone()
+ const mesh=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshBasicMaterial(),2)
+ const cells=[{visible:true},{visible:false}]
+ mesh.userData={staticBatch:true,cells}
+ mesh.setMatrixAt(0,new T.Matrix4().makeTranslation(-2,0,-10))
+ mesh.setMatrixAt(1,new T.Matrix4().makeTranslation(2,0,-10))
+ scene.add(mesh)
+ const update=visibility(scene),target=new T.RenderTarget(300,200)
+ update(cam,mirror,target,false)
+ assert.equal(mesh.geometry.instanceCount,1)
+ assert.equal(mesh.instanceMatrix.array[12],-2)
+ cells[0].visible=false;cells[1].visible=true
+ update(cam,mirror,target,false)
+ assert.equal(mesh.geometry.instanceCount,1)
+ assert.equal(mesh.instanceMatrix.array[12],2)
+})

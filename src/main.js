@@ -1,3 +1,5 @@
+import {duel} from './duel.js'
+import {fleet} from './fleet.js'
 import {visibility} from './visibility.js'
 import {difficulties} from './rivals.js'
 import {career,levels,starRow,tour} from './career.js'
@@ -273,8 +275,9 @@ const radio=soundtrack()
 function chime(used){radio.cue(used?[440,550,660]:[660,825,990],.066)}
 function tick(dt){
  if(race?.count>0){
+  if(race.net&&!race.at)return
   const before=Math.ceil(race.count)
-  race.count-=dt
+  race.count=race.net?min(3,(race.at-performance.now())/1000):race.count-dt
   if(Math.ceil(race.count)!==before)radio.cue(race.count<=0?[880,1320]:[440])
   return
  }
@@ -283,7 +286,7 @@ function tick(dt){
  drive(body,c,wet,dt)
  if(updateItems(body,race?null:pacers,dt))chime(false)
  if(race){
-  if(advanceRace(race,body,dt,wet)){beginFinish(race,body)
+  if(race.net?online.advance(body,dt):advanceRace(race,body,dt,wet)){beginFinish(race,body)
    if(race.level!=null)race.award=progress.record(race.level,race.result)
    openMenu('finish');return}
  }else for(let a of pacers){
@@ -333,8 +336,9 @@ function modelSync(){
  for(let o of stops)o.material.opacity=body.braking?1:.51
  for(let o of player.streaks)o.material.opacity=podium.visible?0:(body.braking?.99:.38)*(1+wet*.4)
  for(let [i,a] of ai.entries()){
-  a.car.visible=!!race&&!podium.visible&&abs(delta(race.ai[i].s,body.s))<250
-  if(a.car.visible)trafficPose(a,race.ai[i])
+  const driver=race?.net?(i===race.ai[0].id?race.ai[0]:null):race?.ai[i]
+  a.car.visible=!!driver&&!podium.visible&&abs(delta(driver.s,body.s))<250
+  if(a.car.visible)trafficPose(a,driver)
  }
  for(let a of pacers){
   let o=a.model.car
@@ -360,6 +364,7 @@ resize();onresize=resize
 // Both passes observe the same transforms. Only visibility and camera
 // change between draws, so update the hierarchy once after posing the proxy.
 scene.matrixWorldAutoUpdate=false
+const prepareFleet=fleet(scene,ai)
 const prepareViews=visibility(scene,[city.surface,city.details,city.fine,city.garden])
 const normal=V(),contact=V(),mirrorTarget=V()
 const reefFog=new T.Color(0x007eaf),reefSun=new T.Color(0xcdfaff)
@@ -408,6 +413,7 @@ function render(dt){
  }
  // Pose everything needed by either camera before hiding the main-only groups.
  scene.traverseVisible(updatePose)
+ prepareFleet(cam,mirror)
  pavilion.visible=podium.visible=false;surface.visible=false
  city.fine.visible=city.details.visible=city.garden.visible=false
  if(!garage)shell.visible=false
@@ -424,15 +430,50 @@ const menu=$('menu'),button=(a,text,c='')=>'<button class="'+c+'" data-act="'+a+
 const clock=x=>Math.floor(x/60)+':'+(x%60).toFixed(2).padStart(5,'0')
 let chapter=0
 let drag=null,hold=0,selection=world,difficulty=Number(sessionStorage.aeroPace??2)
+let duelResult,soloWeather
+const online=duel({
+ button,show:()=>openMenu('duel'),car:()=>player,
+ begin(next,side,remote){
+  if(!race?.net)soloWeather=skyMode
+  race=next;duelResult=null
+  ai[remote.id].paint.color.setHex(remote.color)
+  t=0;skyMode=0;wet=.27;started=true;cam.fov=54
+  body=init(player.id,race.e.start,side);chase=body.bearing
+  openMenu('')
+ },
+ result(time,ready,other){
+  duelResult={time,ready,other}
+  openMenu('finish')
+ },
+ exit(){
+  if(race?.net){
+   ai[0].paint.color.setHex(paints[2]);ai[1].paint.color.setHex(paints[4])
+   skyMode=soloWeather;race=null;reset(0)
+  }
+  openMenu('events')
+ }
+})
+function onlineResults(){
+ const {time,ready,other}=duelResult||{}
+ const done=time!=null
+ const title=!done?'Across the line':time===race.elapsed?'Dead heat':time>race.elapsed?'Victory!':'Second'
+ let panel='<h1>'+title+'</h1><p>'+race.e.name+'<br>You　'+clock(race.elapsed)+'<br>Friend　'+(done?clock(time):'Still racing…')+'</p>'
+ if(done){
+  if(ready&&other&&race.host)panel+=button('duel-launch','Start rematch','primary')
+  else if(!ready)panel+=button('duel-again',other?'Accept rematch':'Ready for rematch','primary')
+  else panel+='<p>'+(other?'Waiting for the host to start…':'Waiting for your friend…')+'</p>'
+ }
+ return panel+button('duel-back','Leave race')
+}
 function worldPicker(){
  return '<div class="worlds">'+worlds.map((w,i)=>{
   const points=w.anchors.map(([x,z])=>(x+30)+','+(z+302)).join(' ')
   return '<button data-act="select'+i+'" aria-pressed="'+(w===selection)+'" style="--accent:'+w.color+'"><svg viewBox="-35 -36 805 900"><polygon points="'+points+'" fill="none" stroke="currentColor" stroke-width="48" stroke-linejoin="round"/></svg>'+w.name+'</button>'
  }).join('')+'</div>'
 }
-function travel(index,level){
+function travel(index,level,hash=""){
  radio.travel()
- const url=new URL(location.href)
+ const url=new URL(location.href);url.hash=hash
  url.searchParams.set('world',selection.id)
  if(level!=null)url.searchParams.set('level',level)
  else url.searchParams.delete('level')
@@ -446,6 +487,7 @@ function openMenu(name){
  if(!name&&race?.finished)name='finish'
  if(name==='events'&&mode!=='events')selection=world
  if(name==='career'&&mode!=='career')chapter=min(4,Math.floor(progress.next()/3))
+ menu.classList.toggle('duel',name==='duel')
  menu.classList.toggle('career',name==='career')
  menu.classList.toggle('courses',name==='events')
  menu.classList.toggle('results',name==='finish')
@@ -454,7 +496,10 @@ function openMenu(name){
  mode=name;menu.hidden=!mode;$('hud').hidden=!!mode;keys={};radio.menu(name)
  let html='<small>Aero Rush　/　'+(name==='events'?selection.name:zone())+'</small>'
  if(!name)return
- if(name==='career')html+=tour(progress,chapter,clock)+button('events','Quick race')+button('go','Back')
+ if(name==='duel')html= '<small>Aero Rush　/　'+world.name+'</small>'+online.panel()
+ else if(name==='duelPause')html+='<h1>Aqua Link</h1><p>The race is still running.</p>'+button('go','Resume','primary')+button('duel-back','Leave race')
+ else if(name==='finish'&&race.net)html+=onlineResults()
+ else if(name==='career')html+=tour(progress,chapter,clock)+button('events','Quick race')+button('go','Back')
  else if(name==='radio')html+=radio.panel()
  else if(name==='pause'){
   html+='<h1>Paused</h1><p>WASD or arrows to drive. Turn and hold Space to drift. Release and countersteer to catch the slide. Shift boosts. N skips a song. R returns to the road. C changes the camera. M opens the map. Follow a rival to charge boost in their slipstream. Press E or tap to use a mystery pickup.</p>'+button('go','Resume　›','primary')+button('radio','♫　Aero Radio　›')+button('weather','Weather <span>'+['Auto','Sunny','Showers'][skyMode]+'</span>')+button('recover','Recover car')+button('map','World map')+button('events','Choose race')
@@ -469,6 +514,7 @@ function openMenu(name){
   html+='<h1>'+c.name+' '+c.spec+'</h1><p>'+c.kg+' kg　 ·　 '+(c.axle*2).toFixed(2)+' m wheelbase<br>Drag to rotate the car</p>'+button('swap','Switch to '+cars[1-id].name+'　›')+'<div class="colors">'+palette().map((col,i)=>'<button aria-label="Paint '+i+'" data-act="paint'+i+'" style="background:radial-gradient(circle at 34% 16%,white,transparent 39%),linear-gradient(transparent,#001b4433),#'+col.toString(16).padStart(6,'0')+';'+(player.paint.color.getHex()===col?'outline:3px solid #b2ff00':'')+'"></button>').join('')+'</div>'+button('go','Drive　›','primary')
  }else if(name==='events'){
   html+=button('career','★　Career <span>'+progress.total()+' / 45　›</span>','tourLink')+'<h1>Choose a course</h1>'+worldPicker()+'<p>'+selection.tag+'</p>'
+  html+=button('duel','Aqua Link <span>Invite a friend　›</span>','tourLink')
   html+=button('pace','Rivals <span>'+difficulties[difficulty]+'　↻</span>')
   html+=selection.races.map(([name,start,length],i)=>button('start'+i,name+'<span>'+(length>=1?length+(length===1?' lap':' laps'):'Sprint')+'</span>',i===0?'primary':'')).join('')
   html+=button('explore','Free drive <span>›</span>')+button('go','Back')
@@ -484,6 +530,7 @@ function openMenu(name){
   html+=button('free','Free drive')
  }
  menu.innerHTML=html
+ if(name==='duel')online.bind()
  if(name==='radio')radio.bind()
  if(name==='map')drawMap($('big'),true)
 }
@@ -503,6 +550,20 @@ function startEvent(index,level){
  reset(0,race.e.start);started=true;openMenu('')
 }
 function action(a){
+ if(a.startsWith('duel-'))return online.action(a)
+ if(mode==='duel')return
+ if(a==='duel'){
+  if(selection!==world)return travel(-1,null,'duel')
+  return online.open()
+ }
+ if(race?.net){
+  if(a==='audio'||a==='next')return radio.action(a)
+  if(a==='free')return online.action('duel-back')
+  if(mode==='finish')return
+  if(a==='pause'||a==='map'||a==='garage'||a==='events')return openMenu('duelPause')
+  if(a==='go')return openMenu('')
+  if(a!=='power')return
+ }
  if(a==='career')return openMenu('career')
  if(a.startsWith('chapter')){chapter=+a.slice(7);return openMenu('career')}
  if(a.startsWith('level')){
@@ -513,7 +574,10 @@ function action(a){
   return startEvent(event,i)
  }
  if(a==='power'){
-  if(!mode&&!(race?.count>0)&&useItem(body,race?race.ai:pacers))chime(true)
+  if(!mode&&!(race?.count>0)&&useItem(body,race?.net?[]:race?race.ai:pacers)){
+   if(race?.net&&body.active==='wave')online.pulse()
+   chime(true)
+  }
   return
  }
  if(a==='pace'){difficulty=(difficulty+1)%difficulties.length;sessionStorage.aeroPace=difficulty;return openMenu('events')}
@@ -548,6 +612,10 @@ document.addEventListener('click',e=>{
 })
 onkeydown=e=>{
  if(!e.repeat&&e.code!=='Tab')radio.unlock()
+ if(mode==='duel'){
+  if(e.code==='Escape')action('duel-back')
+  return
+ }
  if(e.code==='KeyN'&&!e.repeat)return action('next')
  if(e.code==='Escape'&&mode==='radio')return action('pause')
  if(mode==='radio'&&e.target.matches?.('input,button'))return
@@ -562,7 +630,7 @@ onkeydown=e=>{
  keys[e.code]=true
 }
 onkeyup=e=>keys[e.code]=false
-onblur=()=>{keys={};if(!mode&&started)openMenu('pause')}
+onblur=()=>{keys={};if(!mode&&started)action('pause')}
 for(let o of document.querySelectorAll('[data-key]')){
  o.onpointerdown=e=>{o.setPointerCapture(e.pointerId);keys[o.dataset.key]=true}
  o.onlostpointercapture=()=>keys[o.dataset.key]=false
@@ -667,8 +735,8 @@ function hud(){
  else if(forks.some(([a])=>a-mod(body.s)>0&&a-mod(body.s)<94)&&body.v>0)notice='↖  Boost lane'
  if(race&&!race.finished){
   let remain=race.e.start+race.e.length-body.s
-  label($('stats'),(race.level!=null?'L'+(race.level+1)+'　':'')+(race.e.laps>1?'LAP '+race.lap+' / '+race.e.laps:Math.ceil(remain)+' m')+'　'+clock(race.elapsed))
-  if(race.count>0)notice=Math.ceil(race.count)
+  label($('stats'),(race.level!=null?'L'+(race.level+1)+'　':'')+(race.e.laps>1?'LAP '+race.lap+' / '+race.e.laps:Math.ceil(remain)+' m')+'　'+clock(race.elapsed)+(race.net?'　'+online.ping+' ms':''))
+  if(race.count>0)notice=race.net&&!race.at?'Joining grid…':Math.ceil(race.count)
   else if(race.elapsed<1)notice='Go!'
   else if(remain<160)notice='Finish　'+Math.ceil(remain)+' m'
  }
@@ -739,11 +807,30 @@ if(eventIndex!==null&&events[+eventIndex]){
  arrival.searchParams.delete('level')
  arrival.searchParams.delete('race');history.replaceState(null,'',arrival.href)
 }
+// Optional frame pacing readout, disabled for normal sessions.
+const meter=arrival.searchParams.get('fps')==='1'?document.createElement('output'):null
+let sampleStart=0,sampleFrames=0,slowest=0
+if(meter){
+ meter.id='frameMeter'
+ document.body.append(meter)
+}
 let last=performance.now()
 function frame(now){
  controls()
+ if(meter){
+  if(mode||document.hidden){sampleStart=0;meter.hidden=true}
+  else if(!sampleStart){sampleStart=now;sampleFrames=slowest=0}
+  else{
+   sampleFrames++;slowest=max(slowest,now-last)
+   if(now-sampleStart>=1000){
+    meter.hidden=false
+    meter.textContent=Math.round(1000*sampleFrames/(now-sampleStart))+' FPS · '+slowest.toFixed(1)+' ms worst'
+    sampleStart=now;sampleFrames=slowest=0
+   }
+  }
+ }
  let dt=min(.1,(now-last)*.001);last=now
- if(!mode||mode==='garage'||mode==='finish'){
+ if(!mode||mode==='garage'||mode==='finish'||mode==='duelPause'){
   t+=dt
   avg+=.05*(dt-avg)
   if(++frames%100===0){
@@ -751,11 +838,19 @@ function frame(now){
    if(next!==resolution){resolution=next;resize()}
   }
   if(mode==='finish')for(let rem=dt;rem>0;rem-=step)rollOut(race,body,min(rem,step))
-  if(!mode)for(let rem=dt;rem>0&&!mode;rem-=step)tick(min(rem,step))
+  if(mode==='duelPause')Object.assign(input,{turn:0,gas:0,brake:0,boost:false,hand:false})
+  for(let rem=dt;rem>0&&(!mode||mode==='duelPause');rem-=step)tick(min(rem,step))
+  if(race?.net)online.transmit(body)
   atmosphere(dt);render(dt);if(!mode)hud()
+  if(race?.net&&!race.grid)online.rendered()
   if(!mode||mode==='finish')radio.update(body,input,race?race.ai:pacers,wet,mode==='finish')
   if(!$('loader').hidden)$('loader').hidden=true
  }
  requestAnimationFrame(frame)
 }
 frame(performance.now())
+if(arrival.hash==='#duel'||arrival.hash.startsWith('#duel=')){
+ const invite=arrival.hash.slice(6)
+ arrival.hash='';history.replaceState(null,'',arrival.href)
+ online.open(invite)
+}

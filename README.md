@@ -18,6 +18,21 @@ Run `npm start` with Python 3 installed and open http://localhost:3000. The game
 - Select Race to choose a world, then an event or Free drive. Switching worlds loads a new page and keeps your car, paint and rival setting. Quick races default to Expert. Tap Rivals to cycle through Relaxed, Sport, Expert and Ace.
 - After the finish, the results stay fixed while the car drives on through five moving camera shots. Free drive returns manual control at the current position.
 
+## Aqua Link multiplayer
+
+1. Open Race, choose a world, then select Aqua Link and an event.
+2. Send the private invite link to one trusted friend. Keep the host tab open.
+3. Your friend opens the link, selects Join invitation and sends the reply code back. Paste it into the host tab and press Connect.
+4. Press Start race once both drivers are connected. The countdown waits for both starting grids. Both players can request a rematch after finishing.
+
+Aqua Link is a two-player, non-contact race. Drafting, power-ups and both cars’ garage choices carry through. Keep the tab in front while racing. The clock continues if you open the menu. Finish times come from each player's local clock. These friendly matches do not affect career progress.
+
+The game exchanges connection information in the link fragment and reply code. It uses Cloudflare STUN to discover network addresses. The two browsers send driving updates directly over WebRTC, with a separate reliable channel for race events. There is no dedicated race server, matchmaking service or TURN relay. Share invitations privately because a direct connection can reveal your IP address. Some networks block direct connections. If that happens, try a different network and make a new invite.
+
+## Frame timing
+
+Add `?fps=1` to the page URL (or `&fps=1` after a world parameter) for a live frame counter. The overlay reports average frames per second and the longest frame interval over the last second of active play. A steady 60 FPS leaves about 16.7 ms per frame.
+
 ## Career
 
 Open Race → Career. The tour has 15 levels in five chapters. Aqua Vista starts on Sport, the middle chapters use Expert and Aurora Sound uses Ace. Finish to unlock the next race. Each finish earns one star, a podium earns two and a win earns three. Replay levels to improve star ratings and times. The game keeps your best rating and fastest time separately in this browser. Quick races remain available regardless of career progress.

@@ -28,7 +28,7 @@ function batch(o,mainOnly){
   view.index=g.index;view.attributes=g.attributes;view.boundingBox=g.boundingBox
   view.boundingSphere=g.boundingSphere;view.instanceCount=o.count
   o.geometry=view
-  if(count<2||count*(g.index||g.attributes.position).count<3000){
+  if(!o.userData.cells&&(count<2||count*(g.index||g.attributes.position).count<3000)){
    o.computeBoundingBox()
    o.count=o.instanceMatrix.count
    return whole(o.boundingBox.clone())
@@ -90,8 +90,9 @@ function batch(o,mainOnly){
    return
   }
   let changed=false
+  const cells=o.userData.cells
   for(let i=0;i<boxes.length;i++){
-   const bits=((possible&1)&&main.intersectsBox(boxes[i])?1:0)|
+   const bits=cells&&!cells[i].visible?0:((possible&1)&&main.intersectsBox(boxes[i])?1:0)|
               ((possible&2)&&reflected.intersectsBox(boxes[i])?2:0)
    o.layers.mask|=bits
    const visible=+(bits!==0)
@@ -126,7 +127,7 @@ export function visibility(scene,excluded=[]){
  scene.updateMatrixWorld(true)
  const batches=[],road=[]
  scene.traverse(o=>{
-  o.layers.enable(1)
+  if(o.layers.mask)o.layers.enable(1)
   if(o.userData.pavement)road.push(...blocks(o.geometry,72))
   if(o.userData.staticBatch||o.userData.pavement||o.userData.fixedWorld){
    let mainOnly=false
