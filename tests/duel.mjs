@@ -1,3 +1,4 @@
+import {collect,zones} from '../src/drops.js'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {directory,preconnect,roomKey,invitation,pack,unpack} from '../src/peer.js'
@@ -126,9 +127,24 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  sender.b.s=42
  sender.room.transmit()
  await flush()
+ assert.equal(sender.r.ai.some(a=>a.sample),false)
+ const racers=users.slice(3,5)
+ for(const p of racers){
+  Object.assign(p.b,{s:58,x:0,v:35})
+  p.r.count=0;p.room.transmit()
+ }
+ await flush()
+ const orb=zones[0].drops[2]
+ for(const p of racers)collect(p.b)
+ await flush()
+ assert.equal(racers.filter(p=>p.b.item).length,1)
+ for(const p of users){
+  assert(!p.r.pickups.available(orb.id))
+  assert(p.r.pickups.available(orb.id+1))
+  assert.equal(p.r.pickups.pending,null)
+ }
  const remote=receiver.r.ai.find(a=>a.seat===1)
  assert.equal(remote.sample.s,42)
- assert.equal(sender.r.ai.some(a=>a.sample),false)
  // Guest-to-guest rear end, using only the relayed motion packet.
  receiver.b.s=39;receiver.b.x=sender.b.x;receiver.b.v=55
  receiver.room.advance(receiver.b,1/120,.2)
@@ -181,7 +197,30 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  for(const u of users){
   assert.equal(u.r.ai.filter(a=>a.bot).length,1)
   assert.equal(u.r.finished,false)
+  assert(u.r.pickups.available(orb.id))
  }
+ // A finished host can launch with one ready guest, even with racers on track.
+ const finish=u=>{u.b.s=line+1;assert(u.room.advance(u.b,1/120,.2))}
+ finish(sender);finish(receiver);finish(host)
+ await flush()
+ sender.room.action('duel-again')
+ await flush()
+ assert.match(host.room.results(String),/2 \/ 5 drivers joining/)
+ host.room.action('duel-launch')
+ await flush()
+ assert.equal(host.r.ai.filter(a=>a.bot).length,4)
+ assert.equal(sender.r.ai.filter(a=>a.bot).length,4)
+ assert.match(receiver.room.panel(),/Join next race|duel-again/)
+ assert.match(users[3].room.panel(),/AI is driving/)
+ receiver.room.action('duel-again')
+ await flush()
+ finish(host)
+ host.room.action('duel-launch')
+ await flush()
+ assert.equal(receiver.r.ai.filter(a=>a.bot).length,4)
+ assert.equal(receiver.r.finished,false)
+ assert(host.r.ai.find(a=>a.seat===1).bot)
+ assert(!host.r.ai.find(a=>a.seat===2).bot)
  host.room.stop()
 })
 
@@ -252,14 +291,14 @@ test('lost seat requests retry on the same link and lobby disconnects recover on
  const {hooks,c}=peers[0]
  const roster=seats()
  roster[0].bot=roster[1].bot=false
- hooks.message(c,{type:'lobby',version:4,roster,seat:1})
+ hooks.message(c,{type:'lobby',version:5,roster,seat:1})
  t.mock.timers.tick(5000)
  assert(!room.connecting)
  assert.equal(sent.length,2)
  hooks.leave(c)
  assert.equal(peers.length,2)
  assert(room.connecting)
- hooks.message(c,{type:'lobby',version:4,roster,seat:1})
+ hooks.message(c,{type:'lobby',version:5,roster,seat:1})
  assert(room.connecting)
  peers[1].hooks.leave(peers[1].c)
  assert.match(room.panel(),/duel-retry/)

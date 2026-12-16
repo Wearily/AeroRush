@@ -30,14 +30,14 @@ export function orbs(scene){
  const baseMaterial=flat(0x00ebff,{side:T.DoubleSide})
  const rows=zones.map(({s,drops})=>{
   const row=group(scene)
-  const items=drops.map(({x})=>{
+  const items=drops.map(({x,id})=>{
    const p=position(s,x),base=group(row)
    base.position.set(p.x,p.y,p.z);base.rotation.set(Math.atan((position(s+1,x).y-position(s-1,x).y)/2),-p.h,bank(s),'YXZ')
    const disc=mesh(base,pad,baseMaterial,0,.087,0);disc.rotation.x=-PI/2
    const pivot=group(base)
    halo(pivot,icon,0,0,0,1.79)
    const ring=mesh(pivot,haloRing,pearl)
-   return {pivot,ring,x}
+   return {base,pivot,ring,x,id}
   })
   return {s,row,items}
  })
@@ -52,8 +52,10 @@ export function orbs(scene){
  const pop=Array.from({length:13},()=>mesh(scene,new T.SphereGeometry(.062,8,6),pearl))
  return (t,b,car,show)=>{
   for(let {s,row,items} of rows){
-   row.visible=show&&Math.abs(delta(s,b.s))<153&&b.lastDrop!==s
-   if(row.visible)for(const {pivot,ring,x} of items){
+   row.visible=show&&Math.abs(delta(s,b.s))<153
+   if(row.visible)for(const {base,pivot,ring,x,id} of items){
+    base.visible=!b.pickups||b.pickups.available(id)
+    if(!base.visible)continue
     pivot.position.y=1.39+.17*sin(3*t+x)
     ring.rotation.set(.45*sin(t+x),.46*cos(t+x),t*2+x)
    }
@@ -62,13 +64,13 @@ export function orbs(scene){
   if(bubble.visible){bubble.position.copy(car.position);bubble.position.y+=.66+b.lift;bubble.quaternion.copy(car.quaternion)}
   pulse.visible=show&&b.active==='wave'
   if(pulse.visible){
-   const f=((2.8-b.remaining)*1.45)%1
+   const f=((powers.wave.duration-b.remaining)*1.45)%1
    pulse.position.copy(car.position);pulse.position.y+=.49
    pulse.quaternion.copy(car.quaternion);pulse.rotateX(PI/2)
    pulse.scale.setScalar(1+f*22);pulse.material.opacity=1-f
   }
   trails.forEach((o,i)=>{
-   o.visible=show&&(b.active==='rush'||b.active==='grip')
+   o.visible=show&&!!b.active&&b.active!=='wave'&&b.active!=='shield'
    if(!o.visible)return
    o.material.color.set(powers[b.active].color)
    o.quaternion.copy(car.quaternion);o.position.copy(car.position)

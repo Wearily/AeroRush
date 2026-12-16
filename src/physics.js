@@ -181,13 +181,13 @@ export function collision(b,a,previousS,previousX){
 export function slipstream(b,pack,dt){
  let wake=0
  if(b.v>16&&abs(b.h)<.42&&!b.finished){
-  const x=lane(b)
+  const x=lane(b),current=b.active==='current',range=current?83:48
   for(const q of pack){
    if(q===b||q.v<17||q.finished||abs(q.h)>.5)continue
    const gap=delta(q.s,b.s)
-   if(gap<4.5||gap>48)continue
-   const width=2.8+gap*.04
-   wake=max(wake,clamp((48-gap)/30,0,1)*clamp(1.55-abs(lane(q)-x)/width*1.55,0,1))
+   if(gap<4.5||gap>range)continue
+   const width=(current?5.4:2.8)+gap*.04
+   wake=max(wake,clamp((range-gap)/30,0,1)*clamp(1.55-abs(lane(q)-x)/width*1.55,0,1))
   }
  }
  b.tow=wake
@@ -220,7 +220,9 @@ export function drive(b,c,wet,dt=step){
  const car=cars[b.id],speed=abs(b.v),turn=clamp(c.turn||0,-1,1),dir=Math.sign(b.v)
  b.steer=turn?ease(b.steer,turn,b.steer*turn<0?24:13-speed*.052,dt):0
  b.nitro=!!(c.boost&&c.gas&&!c.brake&&b.v>4&&b.boost>.005)
- b.boost=clamp(b.boost+dt*(b.nitro?-.34:c.boost?0:b.slide?.37:.078+.23*b.draft),0,1)
+ const orchid=b.active==='orchid',current=b.active==='current'
+ const recharge=b.slide?(orchid?.84:.37):.078+.23*b.draft
+ b.boost=b.active==='solar'?1:clamp(b.boost+dt*(b.nitro?-.34:c.boost?0:recharge),0,1)
  b.pad=max(0,b.pad-dt)
  if((!vista||b.branch)&&abs(b.x)<4&&pads.some(s=>abs(mod(b.s)-s)<7)&&b.v>8){b.pad=1.72;b.boost=min(1,b.boost+dt*.85)}
  const hand=c.hand&&b.v>12,leaf=b.active==='grip'
@@ -241,8 +243,8 @@ export function drive(b,c,wet,dt=step){
  if(b.pulsed)b.pulsed=max(0,b.pulsed-dt)
  if(b.immunity)b.immunity=max(0,b.immunity-dt)
  const pulseDrag=b.pulsed>0&&speed>32&&dir>0?12:0
- const accel=thrust*contact-pulseDrag+(c.gas&&!c.brake&&!hand?5.4*b.draft:0)+(b.nitro&&!c.brake?13:0)+(b.pad?23:0)+(turbo?21:0)-(hand?(13-6*b.drift)*contact:0)
- const friction=.79+speed*.021+speed**2*car.drag*(1-.36*b.draft)+abs(b.slip)*9
+ const accel=thrust*contact-pulseDrag+(c.gas&&!c.brake&&!hand?(current?11:5.4)*b.draft:0)+(b.nitro&&!c.brake?13:0)+(b.pad?23:0)+(turbo?21:0)-(hand?(13-6*b.drift)*contact:0)
+ const friction=.79+speed*.021+speed**2*car.drag*(1-.36*b.draft)*(current?.80:1)+abs(b.slip)*(orchid?3:9)
  const road=roadAngles(b.s,lane(b),b.bearing)
  let next=b.v+dt*(accel-Math.sin(road.pitch)*9.81*min(speed/6,1))
  if(braking&&next<0)next=0
@@ -289,7 +291,7 @@ export function drive(b,c,wet,dt=step){
  suspension(b,dt)
  const load=b.yaw*b.v
  b.braking=c.brake||hand
- if(b.slide&&!b.rail){b.chain+=speed*dt*abs(b.slip)*15;b.still=0}
+ if(b.slide&&!b.rail){b.chain+=speed*dt*abs(b.slip)*(orchid?30:15);b.still=0}
  else if((b.still+=dt)>.52){b.score+=Math.floor(b.chain);b.chain=0}
  let limits=[0,16,25,36,48,62,89]
  if(speed>limits[b.gear]&&b.gear<6)b.gear++

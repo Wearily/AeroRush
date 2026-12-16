@@ -8,7 +8,7 @@ import {soundtrack} from './audio.js'
 import {raceway} from './raceway.js'
 import {world,worlds,vista as island,dusk,polar} from './worlds.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {powers,useItem,updateItems} from './drops.js'
+import {powers,useItem,updateItems,pickupField} from './drops.js'
 import {orbs} from './orbs.js'
 import {beginFinish,rollOut,filmFinish} from './finish.js'
 import {drawChart} from './atlas.js'
@@ -287,7 +287,8 @@ function controls(){
  input.turn=Number(!!(keys.KeyD||keys.ArrowRight))-Number(!!(keys.KeyA||keys.ArrowLeft))||Math.sign(stick)*clamp((abs(stick)-.1)/.9,0,1)**1.4
  input.hand=!!(keys.Space||button(1));input.boost=!!(keys.ShiftLeft||keys.ShiftRight||button(0))
 }
-const radio=soundtrack()
+let freeTime=0
+const radio=soundtrack(),freePickups=pickupField(()=>freeTime)
 function chime(used){radio.cue(used?[440,550,660]:[660,825,990],.066)}
 function tick(dt){
  if(race?.count>0){
@@ -300,6 +301,8 @@ function tick(dt){
  let c=input
  if(c.gas||c.brake)started=true
  drive(body,c,wet,dt)
+ if(!race)freeTime+=dt
+ body.pickups=race?.pickups??freePickups
  if(updateItems(body,race?null:pacers,dt))chime(false)
  if(race){
   if(race.net?online.advance(body,dt,wet):advanceRace(race,body,dt,wet)){beginFinish(race,body)
@@ -466,7 +469,7 @@ function assignModels(roster){
 }
 let pendingPreview,previewId=0,priming=false
 const online=duel({
- connect:connection,button,show:()=>openMenu('duel'),car:()=>player,pace:()=>difficulty,
+ connect:connection,picked:()=>chime(false),button,show:()=>openMenu('duel'),car:()=>player,pace:()=>difficulty,
  paints:palette,
  customize(id,color){
   player=vehicles[id];body.id=id
@@ -597,7 +600,7 @@ function reset(i,s=places[i][1]){
 function recover(){
  let old=body
  reset(0,body.s)
- body.item=old.item;body.active=old.active;body.remaining=old.remaining;body.lastDrop=old.lastDrop
+ body.item=old.item;body.active=old.active;body.remaining=old.remaining;body.lastDrop=old.lastDrop;body.pickups=old.pickups
  body.branch=old.branch;body.bearing=chase=pathHeading(body.s,body.branch);body.score=old.score;body.boost=old.boost
 }
 function startEvent(index,level){
@@ -707,7 +710,12 @@ function drawMap(canvas,big=false){
    index++
   }
   track(canvas);track(canvas.width);track(canvas.height);track(race?.e)
-  track(body.s);track(lane(body));track(body.bearing);track(body.v);track(body.lastDrop)
+  track(body.s);track(lane(body));track(body.bearing);track(body.v);track(body.pickups)
+  if(body.pickups){
+   const at=body.pickups.clock()
+   track(body.pickups.pending)
+   for(const until of body.pickups.until)track(until>at)
+  }
   track(others.length)
   for(const a of others){track(a.s);track(lane(a))}
   if(!changed)return

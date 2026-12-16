@@ -1,6 +1,6 @@
 import {socketRoom} from './socket.js'
 import {routes} from './routes.js'
-const relayURL=''
+const relayURL='wss://aerorush-link.vercel.app/api/link'
 // The fragment is a random 96-bit capability. The signaling directory sees
 // a derived peer ID. Only send the capability over the encrypted data channel.
 export function roomKey(){
@@ -195,7 +195,7 @@ async function openPeer(key,host,hooks){
 }
 // Absolute, independently decodable states allow dropping late packets.
 const fields=['s','x','v','h','angle','spin','pitch','roll','lift','travel','rpm','lat','impact']
-const effects=[null,'rush','grip','shield','wave']
+const effects=[null,'rush','grip','shield','wave','solar','orchid','current']
 export function pack(car,round,time,frame=new Float32Array(fields.length+4),offset=0){
  const data=frame.subarray(offset,offset+17)
  data[0]=round;data[1]=time

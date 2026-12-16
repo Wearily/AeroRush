@@ -1,5 +1,5 @@
 import {pads,cars,init,slipstream,drive,collision,offset,forks,lane,position,pathCurve,wrap,atan2,abs,max,min,mod,delta,clamp,step,L} from './physics.js'
-import {updateItems,useItem} from './drops.js'
+import {updateItems,useItem,pickupField} from './drops.js'
 
 // Apex grip, braking deceleration and straightaway speed. All drivers use
 // the player vehicle dynamics, including wet grip and landing loads.
@@ -9,7 +9,10 @@ export function resetRace(e,difficulty=1){
  const ai=[-3.6,3.6,-3.6,3.6,-3.6].map((x,i)=>({
   ...init(i%2,e.start+7+i*7,x),lane:x,pace:[.70,[.76,.81,.83,.86,.89][i],.97,1.025][difficulty],index:i,planIn:0,passTime:0,defendTime:0,holdOff:0,alt:false
  }))
- return {e,ai,pack:[],elapsed:0,rank:6,finished:false,count:3,lap:1}
+ const race={e,ai,pack:[],elapsed:0,rank:6,finished:false,count:3,lap:1}
+ race.pickups=pickupField(()=>race.elapsed)
+ for(const a of ai)a.pickups=race.pickups
+ return race
 }
 
 // Cache curvature every two metres, shared across drivers and laps.
@@ -131,7 +134,8 @@ function plan(a,pack,wet){
  if(blocked)speed=min(speed,max(10,leader.v+(gap-6)*1.6))
  if(a.item&&!a.finished){
   const use=a.item==='wave'?pack.some(q=>q!==a&&!q.immunity&&q.active!=='shield'&&abs(delta(q.s,s))<65):
-   a.item==='rush'?clear>80&&speed-a.v>5&&!blocked:a.item==='grip'?!straight:!!leader||behind<35||a.wait>2
+   a.item==='solar'?straight&&clear>50:a.item==='current'?!!leader||straight:
+   a.item==='orchid'?!straight:a.item==='rush'?clear>80&&speed-a.v>5&&!blocked:a.item==='grip'?!straight:!!leader||behind<35||a.wait>2
   if(use||a.wait>5)useItem(a,pack.filter(q=>q!==a))
  }
  if(!a.finished&&a.finishAt-s<38&&!blocked)speed=89

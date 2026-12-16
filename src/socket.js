@@ -116,6 +116,8 @@ export async function socketRoom(key,host,hooks,url){
   if(closed)return
   const ws=socket=new WebSocket(url)
   ws.binaryType='arraybuffer'
+  // A failed upgrade also fires close, which owns the retry timer.
+  ws.onerror=()=>{}
   last=performance.now()
   ws.onopen=()=>ws.send(room+' '+identity)
   ws.onmessage=({data})=>{

@@ -72,7 +72,8 @@ export function drawChart(canvas,big,b,race,others,places){
  }
  // Show a pearl at each available pickup station on both routes.
  for(const z of zones){
-  if(z.s===b.lastDrop||!big&&Math.abs(mod(z.s-b.s+L/2)-L/2)>430)continue
+  if(!big&&Math.abs(mod(z.s-b.s+L/2)-L/2)>430)continue
+  if(b.pickups&&!z.drops.some(d=>b.pickups.available(d.id)))continue
   pin(z.s,z.x)
   const radius=big?4.1:9
   c.beginPath();c.arc(0,0,radius,0,TAU)

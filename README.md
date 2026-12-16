@@ -23,11 +23,11 @@ Run `npm start` with Python 3 installed and open http://localhost:3000. The game
 1. Open Race, choose a world, then select Aqua Link and an event.
 2. Select **Copy link** and send the same private link to up to five friends. Opening it loads the right world and joins the room automatically.
 3. Set a driver name, choose a car and pick a paint in the lobby. Everyone sees your selections. Names appear above human rivals on the track. The host can then press **Start race**. AI drivers fill every open seat. A full room or a race in progress rejects new arrivals.
-4. Keep the host tab open. If a guest leaves mid-race, an AI driver takes over that car. If the host leaves, the session ends. After the human players finish, everyone can ready up for a rematch.
+4. Keep the host tab open. If a guest leaves mid-race, an AI driver takes over that car. If the host leaves, the session ends. Each guest can select **Ready for rematch** as soon as they finish. The host can select **Start rematch** after crossing the line. Anyone who has not opted in sits out that round with an AI substitute and can select **Join next race** to return without another invite.
 
 Aqua Link races include car-to-car contact, drafting, power-ups and each driver's car and paint. The clock continues while the menu is open. Each player's browser records their finish time. Cars continue on autopilot beyond the line and can no longer interfere with drivers still racing. Multiplayer results do not affect career progress.
 
-The invite contains a random room key in the URL fragment. Anyone with the link can join an open seat. Only share it with people you trust, as direct connections can reveal IP addresses. PeerJS Cloud handles signaling. WebRTC connects each player to the host, using a relay if necessary and available. The host browser simulates AI and distributes movement and race events. The game needs no dedicated race server. Invites retry setup up to three times. Seat requests are retried without taking duplicate seats. A broken lobby connection automatically rejoins once. An optional [WebSocket relay](relay/README.md) is available for deployments where direct connections are blocked. If the host still has the room open, **Retry invite** reconnects without reloading the game. Restrictive networks and service outages can prevent connections, especially if no TURN relay is available.
+The invite contains a random room key in the URL fragment. Anyone with the link can join an open seat. Only share it with people you trust, as direct connections can reveal IP addresses. PeerJS Cloud handles signaling for direct WebRTC connections. When a direct link takes too long, the guest also tries the [encrypted WebSocket relay](relay/README.md) on Vercel. The lobby shows the selected route and estimated latency. The host browser runs AI and distributes movement and race events. A dropped lobby connection automatically retries once. If the host still has the room open, **Retry invite** reconnects without reloading. Restrictive networks, relay capacity and service outages can still prevent connections.
 
 ## Frame timing
 
@@ -51,13 +51,16 @@ Unlock Lagoon Mint at 6 stars, Lotus Pink at 18, Polar Indigo at 32 and Solar Go
 
 ## Power-ups
 
-Purple dots on the chart mark pickup rows. Drive through a question mark to receive one random power-up. Each has a 25% chance and consecutive pickups can repeat. Rivals use the same odds. Press E or tap its name to activate it. The countdown shows how long the effect lasts. The player can collect these in free drive and races.
+Purple dots on the chart mark pickup rows. Drive through a question mark to receive one random power-up. The seven powers have equal odds and consecutive pickups can repeat. Only the collected question mark disappears, then returns after 2.5 seconds. The host resolves contested pickups in multiplayer. Rivals use the same odds. Press E or tap its name to activate it. The countdown shows how long the effect lasts. The player can collect these in free drive and races.
 
 | Pickup | Effect |
 | --- | --- |
 | Vista Rush | 2.4 seconds of extra acceleration |
 | Bubble Shield | Deflects rivals and reduces barrier penalties for 7 seconds |
 | Leaf Grip | Increases cornering grip and braking for 6 seconds |
+| Solar Cell | Refills nitro immediately and lets you boost without spending it for 3.5 seconds |
+| Orchid Drift | Doubles drift points, increases boost recharge during slides and reduces drift drag for 6 seconds |
+| Sky Current | Reduces aerodynamic drag and extends the slipstream to 83 m for 5 seconds |
 | Reef Pulse | Cuts nearby drivers’ speed by 35%, adds drag for 2.5 seconds, and restores 45% of a boost tank |
 
 ## Build
