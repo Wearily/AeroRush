@@ -75,7 +75,7 @@ export function raceway(scene){
    rod(deck,ivory,pt(s,-18.3,4.52),pt(s,-13,6.55),.19)
   }
  }
- mesh(fans,mergeGeometries(seats),cloth)
+ mesh(fans,mergeGeometries(seats),cloth).userData.staticBatch=true
  bake(deck)
  // Braking references mark the strongest turns, on the outside of the bend.
  const boards=[50,100].map(n=>flat(0xffffff,{map:texture(256,128,c=>{

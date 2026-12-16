@@ -2,33 +2,44 @@ import * as T from 'three/webgpu'
 
 // Preserve the original vertex buffers, primitive order and sorting bounds.
 // Only rewrite the index prefix when a block enters or leaves both views.
-function blocks(g,step){
+function blocks(g,step,padding=.05){
  const index=g.index.array,p=g.attributes.position,v=new T.Vector3(),boxes=[]
  for(let i=0;i<index.length;i+=step){
   const box=new T.Box3()
   for(let j=i;j<Math.min(i+step,index.length);j++)box.expandByPoint(v.fromBufferAttribute(p,index[j]))
-  boxes.push(box.expandByScalar(.05))
+  boxes.push(box.expandByScalar(padding))
  }
  return boxes
 }
 
-function batch(o){
+// Bit 0 is the driving camera and bit 1 is the road reflection.
+// A mesh can be visible in either pass, both, or neither.
+function views(box,main,reflected){
+ return (main.intersectsBox(box)?1:0)|(reflected?.intersectsBox(box)?2:0)
+}
+function batch(o,mainOnly){
  const g=o.geometry,inst=o.isInstancedMesh,step=96*3
  let boxes,write
  if(inst){
-  if(o.count<2||o.count*(g.index||g.attributes.position).count<3000)return
   o.computeBoundingSphere()
-  if(!g.boundingBox)g.computeBoundingBox()
-  const m=new T.Matrix4()
-  boxes=Array.from({length:o.count},(_,i)=>{
-   o.getMatrixAt(i,m)
-   return g.boundingBox.clone().applyMatrix4(m).expandByScalar(.05)
-  })
+  const count=o.count
   // Keep the shader's instance buffer capacity fixed, even for one survivor.
   const view=new T.InstancedBufferGeometry()
   view.index=g.index;view.attributes=g.attributes;view.boundingBox=g.boundingBox
   view.boundingSphere=g.boundingSphere;view.instanceCount=o.count
   o.geometry=view
+  if(count<2||count*(g.index||g.attributes.position).count<3000){
+   o.computeBoundingBox()
+   o.count=o.instanceMatrix.count
+   return whole(o.boundingBox.clone())
+  }
+  o.count=o.instanceMatrix.count
+  if(!g.boundingBox)g.computeBoundingBox()
+  const m=new T.Matrix4()
+  boxes=Array.from({length:count},(_,i)=>{
+   o.getMatrixAt(i,m)
+   return g.boundingBox.clone().applyMatrix4(m).expandByScalar(.05)
+  })
   const attrs=[o.instanceMatrix,o.instanceColor].filter(Boolean).map(a=>[a,a.array.slice()])
   write=mask=>{
    for(const [attr,source] of attrs){
@@ -41,17 +52,27 @@ function batch(o){
    }
   }
  }else{
-  if(!g.index||g.index.count<3000)return
-  boxes=blocks(g,step)
+  if(!g.index||g.index.count<3000||o.userData.fixedWorld){
+   if(!g.boundingBox)g.computeBoundingBox()
+   return whole(g.boundingBox.clone().applyMatrix4(o.matrixWorld))
+  }
+  boxes=blocks(g,step,o.material.positionNode ? .12 : .05)
   const source=g.index.array.slice()
+  const chunks=boxes.map((_,i)=>source.subarray(i*step,(i+1)*step))
   write=mask=>{
    let n=0
    for(let i=0;i<mask.length;i++)if(mask[i]){
-    const part=source.subarray(i*step,(i+1)*step)
+    const part=chunks[i]
     g.index.array.set(part,n);n+=part.length
    }
    g.index.needsUpdate=true
    g.setDrawRange(0,n)
+  }
+ }
+ function whole(box){
+  box.expandByScalar(.12)
+  return (main,reflected)=>{
+   o.layers.mask=views(box,main,mainOnly?null:reflected)
   }
  }
  const bounds=new T.Box3()
@@ -59,15 +80,24 @@ function batch(o){
  const mask=new Uint8Array(boxes.length).fill(1)
  return (main,reflected)=>{
   for(let parent=o;parent;parent=parent.parent)if(!parent.visible)return
-  if(!main.intersectsBox(bounds)&&!reflected.intersectsBox(bounds)){
+  // Keep the same packed instance ordering across passes, including
+  // when the reflection temporarily hides the parent group.
+  if(mainOnly&&!inst)reflected=null
+  const possible=views(bounds,main,reflected)
+  o.layers.mask=0
+  if(!possible){
    if(mask.includes(1)){mask.fill(0);write(mask)}
    return
   }
   let changed=false
   for(let i=0;i<boxes.length;i++){
-   const visible=+(main.intersectsBox(boxes[i])||reflected.intersectsBox(boxes[i]))
+   const bits=((possible&1)&&main.intersectsBox(boxes[i])?1:0)|
+              ((possible&2)&&reflected.intersectsBox(boxes[i])?2:0)
+   o.layers.mask|=bits
+   const visible=+(bits!==0)
    if(mask[i]!==visible){mask[i]=visible;changed=true}
   }
+  if(mainOnly)o.layers.mask&=1
   if(changed)write(mask)
  }
 }
@@ -92,18 +122,24 @@ export function mirrorRows(road,frustum,matrix,height){
  return Math.min(height,Math.ceil(height*(.534+h*.5))+4)
 }
 
-export function visibility(scene){
+export function visibility(scene,excluded=[]){
+ scene.updateMatrixWorld(true)
  const batches=[],road=[]
  scene.traverse(o=>{
+  o.layers.enable(1)
   if(o.userData.pavement)road.push(...blocks(o.geometry,72))
-  if(o.userData.staticBatch||o.userData.pavement){
-   const update=batch(o)
+  if(o.userData.staticBatch||o.userData.pavement||o.userData.fixedWorld){
+   let mainOnly=false
+   for(let p=o;p;p=p.parent)if(excluded.includes(p))mainOnly=true
+   const update=batch(o,mainOnly)
+   o.userData.fixedWorld=true
    if(update)batches.push(update)
   }
  })
  let width=0,height=0
  const main=new T.Frustum(),reflected=new T.Frustum(),vp=new T.Matrix4()
  return (cam,mirror,target,garage)=>{
+  if(mirror!==cam)mirror.layers.set(1)
   cam.updateMatrixWorld();mirror.updateMatrixWorld()
   main.setFromProjectionMatrix(vp.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse))
   // Initialize the entire target on allocation and after each resize.

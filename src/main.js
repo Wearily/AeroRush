@@ -360,16 +360,20 @@ resize();onresize=resize
 // Both passes observe the same transforms. Only visibility and camera
 // change between draws, so update the hierarchy once after posing the proxy.
 scene.matrixWorldAutoUpdate=false
-const prepareViews=visibility(scene)
+const prepareViews=visibility(scene,[city.surface,city.details,city.fine,city.garden])
 const normal=V(),contact=V(),mirrorTarget=V()
+const reefFog=new T.Color(0x007eaf),reefSun=new T.Color(0xcdfaff)
+function updatePose(o){
+ if(!o.userData.fixedWorld)o.updateWorldMatrix(false,false)
+}
 function render(dt){
  let p=modelSync(),garage=mode==='garage',under=city.update(t,garage?bay:body,wet)
  updateOrbs(t,body,player.car,!mode)
  updateRaceway(t,body,garage)
  dive.value=under;waterClock.value=t
- scene.fog.color.set(polar?0x4563b5:dusk?0xfba5be:0xa1e2fa).lerp(new T.Color(0x007eaf),under)
+ scene.fog.color.set(polar?0x4563b5:dusk?0xfba5be:0xa1e2fa).lerp(reefFog,under)
  scene.fog.density=.00108+under*.0089+wet*.0014
- sun.color.set(polar?0x9ddcff:dusk?0xffb28a:0xfff8e5).lerp(new T.Color(0xcdfaff),under)
+ sun.color.set(polar?0x9ddcff:dusk?0xffb28a:0xfff8e5).lerp(reefSun,under)
  sun.intensity=polar?1.26:dusk?1.45:2.68-wet*.63;hemi.intensity=polar?.96:dusk?1.16:1.47-wet*.16
  if(garage&&drag===null&&t>hold)orbit+=dt*.192
  let h=garage?p.h+.69+orbit:chase
@@ -397,14 +401,16 @@ function render(dt){
  mirror.lookAt(mirrorTarget)
  if(mirror.view?.enabled){mirror.view.offsetY*=-1;mirror.updateProjectionMatrix()}
  const clipped=prepareViews(cam,mirror,reflection,garage)
- pavilion.visible=podium.visible=false;surface.visible=false
- city.fine.visible=city.details.visible=city.garden.visible=false
  const {proxy,shell}=player
  if(!garage){
   proxy.position.copy(shell.position);proxy.quaternion.copy(shell.quaternion)
-  proxy.visible=true;shell.visible=false
+  proxy.visible=true
  }
- scene.updateMatrixWorld()
+ // Pose everything needed by either camera before hiding the main-only groups.
+ scene.traverseVisible(updatePose)
+ pavilion.visible=podium.visible=false;surface.visible=false
+ city.fine.visible=city.details.visible=city.garden.visible=false
+ if(!garage)shell.visible=false
  if(clipped)renderer.setScissorTest(true)
  renderer.setRenderTarget(reflection);renderer.render(scene,mirror)
  if(clipped)renderer.setScissorTest(false)
@@ -564,8 +570,24 @@ for(let o of document.querySelectorAll('[data-key]')){
 $('display').onpointerdown=e=>{if(mode==='garage'){drag=e.clientX;$('display').setPointerCapture(e.pointerId)}}
 $('display').onpointermove=e=>{if(drag!==null){orbit+=(e.clientX-drag)*.012;drag=e.clientX;hold=t+4}}
 $('display').onlostpointercapture=()=>drag=null
+// The countdown and stationary free drive often produce identical charts.
+// Compare the actual chart inputs so even an opponent moving alone redraws it.
+const chartState=[]
 function drawMap(canvas,big=false){
- drawChart(canvas,big,body,race,race?race.ai:pacers,places)
+ const others=race?race.ai:pacers
+ if(!big){
+  let changed=false,index=0
+  function track(value){
+   if(chartState[index]!==value){changed=true;chartState[index]=value}
+   index++
+  }
+  track(canvas);track(canvas.width);track(canvas.height);track(race?.e)
+  track(body.s);track(lane(body));track(body.bearing);track(body.v);track(body.lastDrop)
+  track(others.length)
+  for(const a of others){track(a.s);track(lane(a))}
+  if(!changed)return
+ }
+ drawChart(canvas,big,body,race,others,places)
 }
 const dial=document.createElement('canvas')
 dial.width=dial.height=460
@@ -596,11 +618,14 @@ function drawGauge(){
 function label(node,value){
  if(node.textContent!==String(value))node.textContent=value
 }
+function hide(node,value){
+ if(node.hidden!==value)node.hidden=value
+}
 function hud(){
- $('hint').hidden=started;label($('ward'),zone())
+ hide($('hint'),started);label($('ward'),zone())
  drawMap($('mini'));drawGauge()
  const slot=$('power'),kind=body.active||body.item,place=$('place')
- slot.hidden=!kind
+ hide(slot,!kind)
  if(kind){
   const data=powers[kind]
   if(slot.dataset.kind!==kind){
@@ -609,7 +634,7 @@ function hud(){
   }
   label(slot.lastElementChild,body.active?body.remaining.toFixed(1)+' s':'E / Tap · '+data.hint)
  }
- place.hidden=$('stats').hidden=!race
+ hide(place,!race);hide($('stats'),!race)
  if(race&&place.dataset.rank!==String(race.rank)){
   place.dataset.rank=race.rank;place.firstElementChild.textContent=race.rank
   place.lastElementChild.textContent=['','st','nd','rd','th','th','th'][race.rank]
@@ -629,11 +654,11 @@ function hud(){
   }
  }
  for(const [id,value] of [['leftCar',left],['rightCar',right]]){
-  const arrow=$(id);arrow.hidden=!value
+  const arrow=$(id);hide(arrow,!value)
   arrow.classList.toggle('close',value===2)
  }
  const draft=$('draft')
- draft.hidden=!race||body.draft<.14
+ hide(draft,!race||body.draft<.14)
  if(!draft.hidden)draft.style.setProperty('--charge',Math.round(body.draft*100)+'%')
  let notice=body.chain>3?'Drift　+'+Math.floor(body.chain):radio.nowPlaying()
  if(Math.abs(body.h)>1.77&&body.v>2)notice='Wrong way　·　R to recover'
@@ -642,12 +667,12 @@ function hud(){
  else if(forks.some(([a])=>a-mod(body.s)>0&&a-mod(body.s)<94)&&body.v>0)notice='↖  Boost lane'
  if(race&&!race.finished){
   let remain=race.e.start+race.e.length-body.s
-  $('stats').textContent=(race.level!=null?'L'+(race.level+1)+'　':'')+(race.e.laps>1?'LAP '+race.lap+' / '+race.e.laps:Math.ceil(remain)+' m')+'　'+clock(race.elapsed)
+  label($('stats'),(race.level!=null?'L'+(race.level+1)+'　':'')+(race.e.laps>1?'LAP '+race.lap+' / '+race.e.laps:Math.ceil(remain)+' m')+'　'+clock(race.elapsed))
   if(race.count>0)notice=Math.ceil(race.count)
   else if(race.elapsed<1)notice='Go!'
   else if(remain<160)notice='Finish　'+Math.ceil(remain)+' m'
  }
- $('notice').hidden=!notice;label($('notice'),notice)
+ hide($('notice'),!notice);label($('notice'),notice)
 }
 function atmosphere(dt){
  let target=skyMode===1?.09:skyMode===2?1:.09+.91*clamp((.04-cos((t-12)*TAU/146))*2.5,0,1)

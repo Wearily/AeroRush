@@ -37,9 +37,14 @@ function copies(parent,g,m,list,size){
  }
  if(list.length===1&&!list[0][5]){
   const [[a,w,h,d,r=0]]=list
-  const o=mesh(parent,g,m,...a.toArray());o.scale.set(w,h,d);o.rotation.y=r;return o
+  const o=mesh(parent,g,m,...a.toArray());o.scale.set(w,h,d);o.rotation.y=r;o.userData.fixedWorld=!parent.userData.moving;return o
  }
- let o=new T.InstancedMesh(g,m,list.length)
+ // Three embeds small instance array lengths in its shader source. Share
+ // the same compiled programs across differently populated scenery cells.
+ const n=list.length
+ const capacity=parent.userData.moving||n<=1||n>1000?n:Math.min(1000,2**Math.ceil(Math.log2(n)))
+ let o=new T.InstancedMesh(g,m,capacity)
+ o.count=n
  list.forEach(([a,w,h,d,r=0,col],i)=>{
   dummy.position.copy(a);dummy.rotation.set(0,r,0);dummy.scale.set(w,h,d);dummy.updateMatrix()
   o.setMatrixAt(i,dummy.matrix)
@@ -650,7 +655,7 @@ export function scape(scene,assets,distant){
     if(j===2)pipe(u=>at(u,1),.21,white)
    }
   }
-  combine(canopy)
+  combine(canopy,true)
  }
  // Elevated aqueduct between the roads feeds the hanging gardens.
  for(const s of [528,1795,1934]){
@@ -668,7 +673,7 @@ export function scape(scene,assets,distant){
     }),falls)
    }
   }
-  combine(grotto)
+  combine(grotto,true)
  }
  const airship=group(world)
  const fin=pbr(0x9dea22,.21,.14),envelope=pbr(0xf1ffff,.22,.19),azure=pbr(0x008eef,.19,.34)

@@ -60,3 +60,39 @@ test('reflection covers elevated pavement and conservatively handles the near pl
  road.max.z=1
  assert.equal(mirrorRows([road],frustum,vp,1000),1000)
 })
+
+test('each camera submits only its own visible scenery after a camera move',()=>{
+ const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.1,100),mirror=cam.clone()
+ const target=new T.RenderTarget(300,200)
+ const mesh=new T.Mesh(new T.BoxGeometry())
+ mesh.position.set(20,0,-6)
+ mesh.userData.fixedWorld=true
+ scene.add(mesh)
+ const update=visibility(scene)
+ mirror.position.x=20
+ update(cam,mirror,target,false)
+ assert.equal(mesh.layers.test(cam.layers),false)
+ assert.equal(mesh.layers.test(mirror.layers),true)
+ cam.position.x=20;mirror.position.x=0
+ update(cam,mirror,target,false)
+ assert.equal(mesh.layers.test(cam.layers),true)
+ assert.equal(mesh.layers.test(mirror.layers),false)
+})
+
+test('shared shader capacity never adds spare instances to a draw',()=>{
+ for(const g of [new T.PlaneGeometry(),new T.SphereGeometry()]){
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.1,100),mirror=cam.clone()
+  const mesh=new T.InstancedMesh(g,new T.MeshBasicMaterial(),8)
+  mesh.count=5
+  mesh.userData.staticBatch=true
+  for(let i=0;i<mesh.count;i++)mesh.setMatrixAt(i,new T.Matrix4().makeTranslation(i,0,-12))
+  scene.add(mesh)
+  const update=visibility(scene,[mesh])
+  update(cam,mirror,new T.RenderTarget(320,180),false)
+  assert.equal(mesh.count,8)
+  assert.equal(mesh.geometry.instanceCount,5)
+  assert.equal(mesh.layers.test(cam.layers),true)
+  assert.equal(mesh.layers.test(mirror.layers),false)
+  assert.ok(mesh.boundingSphere.center.z< -10)
+ }
+})
