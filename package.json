@@ -1,0 +1,15 @@
+{
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "playwright": "^1.66.0",
+    "three": "^0.174.0"
+  },
+  "scripts": {
+    "build": "node studio/pack.mjs && esbuild src/main.js --bundle --minify --format=esm --outfile=game/aero.js",
+    "start": "python3 -m http.server 3000 --bind 0.0.0.0 --directory game",
+    "test": "node --test tests/*.mjs",
+    "benchmark": "node tests/benchmark.js",
+    "icons": "node studio/icons.mjs"
+  },
+  "type": "module"
+}

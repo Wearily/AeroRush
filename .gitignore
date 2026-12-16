@@ -1,0 +1,11 @@
+node_modules/
+work/
+attachments/
+shared/
+generated_images/
+library-files/
+scratch/
+*.blend[0-9]*
+*.log
+.DS_Store
+.env*

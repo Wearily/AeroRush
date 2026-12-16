@@ -1,0 +1,55 @@
+import {vista} from './worlds.js'
+import {delta,lane,offset,L} from './physics.js'
+
+export const powers={
+ rush:{name:'Vista Rush',hint:'Turbo burst',duration:2.4,color:'#ff8b08'},
+ shield:{name:'Bubble Shield',hint:'Soften impacts',duration:7,color:'#009fff'},
+ grip:{name:'Leaf Grip',hint:'Extra traction',duration:6,color:'#75cf00'},
+ wave:{name:'Reef Pulse',hint:'Slow nearby cars',duration:2.8,color:'#ab4aff'}
+}
+const kinds=Object.keys(powers)
+export const zones=[]
+const stations=vista?[58,245,463,693,942,1168,1395,1678,1882,2154]:Array.from({length:10},(_,i)=>58+i*L/10)
+for(const s of stations){
+ for(const x of offset(s)<-23?[0,offset(s)]:[0]){
+  const drops=[-7.2,-3.6,0,3.6,7.2].map(dx=>({x:x+dx}))
+  zones.push({s,x,drops})
+ }
+}
+export function collect(b,random=Math.random){
+ if(b.item||b.active||b.v<1)return
+ for(const z of zones){
+  if(Math.abs(delta(z.s,b.s))>1.85||b.lastDrop===z.s)continue
+  const drop=z.drops.find(d=>Math.abs(d.x-lane(b))<1.7)
+  if(drop){
+   b.lastDrop=z.s;b.item=kinds[Math.floor(random()*kinds.length)];b.spark=.55
+   return b.item
+  }
+ }
+}
+export function useItem(b,others){
+ if(!b.item||b.active)return false
+ b.active=b.item;b.item=null;b.remaining=powers[b.active].duration
+ if(b.active==='wave'){
+  for(const a of others){
+   if(!a.immunity&&a.active!=='shield'&&Math.abs(delta(a.s,b.s))<75&&Math.abs(lane(a)-lane(b))<26){
+    a.v*=.60;a.pulsed=b.remaining;a.immunity=6
+   }
+  }
+  b.boost=Math.min(1,b.boost+.45)
+ }
+ return true
+}
+export function updateItems(b,others,dt){
+ if(b.lastDrop!=null&&Math.abs(delta(b.lastDrop,b.s))>30)b.lastDrop=null
+ b.spark=Math.max(0,(b.spark||0)-dt)
+ if(b.active){
+  b.remaining=Math.max(0,b.remaining-dt)
+  if(!b.remaining)b.active=null
+ }
+ if(others)for(const a of others){
+  if(a.pulsed)a.pulsed=Math.max(0,a.pulsed-dt)
+  if(a.immunity)a.immunity=Math.max(0,a.immunity-dt)
+ }
+ return collect(b)
+}
