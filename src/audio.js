@@ -225,11 +225,13 @@ function powertrain(ac,fx,set){
    set(motors[i].rate,.68+rev*.96,.073)
    set(motors[i].volume,b.id===i?power:0,.043)
   }
-  set(intake.freq,160+rev*310+load*64)
-  set(intake.volume,(.023+.083*load+.056*rev)*torque)
+  set(intake.freq,150+rev*270+load*55)
+  set(intake.volume,(.016+.06*load+.039*rev)*torque)
   set(rumble.frequency,172+rev*132+load*65-tunnel*48)
   set(echo.gain,tunnel*.18)
-  set(wind.freq,320+speed*645);set(wind.volume,speed*(.047+wet*.029+b.draft*.026))
+  // The lead car shelters the following car from the airstream.
+  set(wind.freq,300+speed*565)
+  set(wind.volume,speed*(.032+wet*.019)*(1-.28*b.draft))
   set(tyre.freq,750+Math.abs(b.slip)*760+speed*285)
   set(tyre.volume,b.lift>.04?0:Math.min(.145,Math.abs(b.slip)*.38)*Math.min(1,v/14))
   set(jet.freq,840+speed*1640)
