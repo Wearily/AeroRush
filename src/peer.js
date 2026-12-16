@@ -35,14 +35,54 @@ export function preconnect(key,progress,connect=directory){
  }
 }
 
-export async function directory(key,host,hooks){
+// A failed signal or ICE negotiation needs a fresh peer and fresh candidates.
+// Tear down the previous attempt first, including any late async callbacks.
+export async function directory(key,host,hooks,dial=openPeer){
+ let attempt=0,closed=false,active=0,dispose,retry
+ function cancel(){
+  active=0;clearTimeout(retry)
+  dispose?.();dispose=null
+ }
+ async function start(){
+  const id=active=++attempt
+  let joined=false
+  const next={}
+  for(const name of ['enter','ready','clock','status','message','motion','leave']){
+   next[name]=(...args)=>{
+    if(active!==id)return
+    if(name==='status'&&attempt>1)args[0]='Attempt '+attempt+' / 3 · '+args[0]
+    if(name==='ready'||name==='enter')joined=true
+    hooks[name](...args)
+   }
+  }
+  next.error=message=>{
+   if(active!==id)return
+   cancel()
+   if(joined||attempt>=3)return hooks.error(message)
+   hooks.status('Retrying '+(host?'room setup':'connection')+' · '+(attempt+1)+' / 3')
+   retry=setTimeout(()=>{if(!closed)start()},attempt*650)
+  }
+  try{
+   const close=await dial(key,host,next)
+   if(active===id)dispose=close
+   else close()
+  }catch{next.error('Could not reach Aqua Link. Check your connection and try again.')}
+ }
+ await start()
+ return ()=>{closed=true;cancel()}
+}
+
+async function openPeer(key,host,hooks){
  const {Peer}=await import('peerjs')
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(key))
  const id='aero2-'+Array.from(new Uint8Array(bytes,0,16),v=>v.toString(16).padStart(2,'0')).join('')
  const peer=new Peer(host?id:'guest-'+roomKey().replaceAll('_','a').replaceAll('-','b'))
- let closed=false,connected=false
+ // Keep PeerJS relay support and add an independent STUN service.
+ const config=peer.options.config
+ peer.options.config={...config,iceServers:[...config.iceServers,{urls:'stun:stun.cloudflare.com:3478'}]}
+ let closed=false,connected=false,published=false
  const links=new Set()
- const timer=setTimeout(()=>hooks.error('Connection timed out. Check the invite and your network.'),30000)
+ const timer=setTimeout(()=>hooks.error(host?'Room service timed out. Try again.':'No route to the host. Check that their room is open or try another network.'),9000)
  function attach(conn){
   if(!conn||closed)return
   if(links.size>=10){conn.close();return}
@@ -55,13 +95,16 @@ export async function directory(key,host,hooks){
    else if(!closed&&!host&&!connected)hooks.error('The connection closed before joining. Check that the host is online and reopen the link.')
   }
   const heartbeat=setInterval(()=>{
-   if(performance.now()-seen>20000)return close()
+   if(performance.now()-seen>30000)return close()
    if(opened)client.send({type:'ping',at:performance.now()})
   },2000)
   const client={close,
    send(packet){if(!closed&&conn.open&&!dead)conn.send(JSON.stringify(packet))},
    move(buffer){
-    if(motion?.readyState==='open'&&motion.bufferedAmount<1024)motion.send(buffer)
+    if(dead||!conn.open)return
+    if(motion?.readyState==='open'){
+     if(motion.bufferedAmount<1024)motion.send(buffer)
+    }else if(conn.dataChannel?.bufferedAmount<1024)conn.send(buffer)
    }
   }
   links.add(client)
@@ -70,9 +113,11 @@ export async function directory(key,host,hooks){
    opened=connected=true;seen=performance.now();clearTimeout(timer)
    // PeerJS negotiates the reliable control channel. Use a second, unordered
    // channel for replaceable snapshots on the same encrypted connection.
-   motion=conn.peerConnection.createDataChannel('motion',{negotiated:true,id:42,ordered:false,maxRetransmits:0})
-   motion.binaryType='arraybuffer'
-   motion.onmessage=({data})=>{if(!dead&&data instanceof ArrayBuffer)hooks.motion(client,data)}
+   try{
+    motion=conn.peerConnection.createDataChannel('motion',{negotiated:true,id:42,ordered:false,maxRetransmits:0})
+    motion.binaryType='arraybuffer'
+    motion.onmessage=({data})=>{if(!dead&&data instanceof ArrayBuffer)hooks.motion(client,data)}
+   }catch{motion=null}
    hooks.enter(client)
    const probe=()=>client.send({type:'ping',at:performance.now()})
    probe()
@@ -81,7 +126,9 @@ export async function directory(key,host,hooks){
    setTimeout(probe,90);setTimeout(probe,270)
   })
   conn.on('data',data=>{
-   if(dead||typeof data!=='string'||data.length>4096)return
+   if(dead)return
+   if(data instanceof ArrayBuffer)return hooks.motion(client,data)
+   if(typeof data!=='string'||data.length>4096)return
    let p
    try{p=JSON.parse(data)}catch{return}
    if(!p||typeof p.type!=='string')return
@@ -99,7 +146,10 @@ export async function directory(key,host,hooks){
  }
  peer.on('open',()=>{
   if(closed)return
-  if(host){clearTimeout(timer);hooks.ready()}
+  if(host){
+   clearTimeout(timer)
+   if(!published){published=true;hooks.ready()}
+  }
   else if(!connected){
    hooks.status('Connecting to the host…')
    setTimeout(()=>{
@@ -111,13 +161,16 @@ export async function directory(key,host,hooks){
  peer.on('connection',c=>host?attach(c):c.close())
  peer.on('error',err=>{
   if(closed||connected&&err.type!=='unavailable-id')return
-  if(host&&err.type==='webrtc')return
+  // PeerJS reports a signal socket drop as an error before 'disconnected'.
+  // Keep the lobby and any healthy direct links alive during reconnection.
+  if(host&&(err.type==='webrtc'||published&&['network','socket-error','socket-closed'].includes(err.type)))return
   hooks.error(err.type==='peer-unavailable'?'Room not found. Ask the host for a current link.':'Could not connect to Aqua Link. Check WebRTC access and try again.')
  })
  peer.on('disconnected',()=>{
   if(!closed&&host&&!peer.destroyed)setTimeout(()=>{if(!closed&&peer.disconnected&&!peer.destroyed)peer.reconnect()},1000)
  })
  return ()=>{
+  if(closed)return
   closed=true;clearTimeout(timer)
   for(const c of links)c.close()
   peer.destroy()

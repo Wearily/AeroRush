@@ -114,12 +114,35 @@ canvas{display:block;width:100%}
 #menu .invite,.seat{display:flex;align-items:center;gap:9px}
 #menu .invite{margin:12px 0}
 #menu .invite input{min-width:0;flex:1;touch-action:auto;user-select:text;-webkit-user-select:text;border:2px solid white;border-radius:13px;padding:11px 8px;background:#e3fbff;color:#064675;font:13px monospace}
+#menu .duelCars,#menu .duelPaint{display:flex;align-items:center;gap:8px;margin:11px 0}
+#menu .duelCars button{margin:0;flex:1;font-size:14px;padding:9px 4px;text-align:center}
+#menu .duelCars [aria-pressed=true]{background:linear-gradient(#f7ffd0,#b7ec18 45%,#4b9900 53%,#87d500);box-shadow:inset 0 1px 5px white,0 1px 6px #083c5a}
+#menu .duelPaint{justify-content:space-evenly;padding:6px 4px;background:#00365f5c;border-radius:22px}
+#menu .duelPaint button{width:min(30px,6.4vw);aspect-ratio:1;margin:0;padding:0;background:radial-gradient(ellipse at 35% 20%,white,transparent 38%),linear-gradient(transparent 37%,#001b4450 57%,transparent),var(--paint);box-shadow:inset 0 -2px 4px #ebffff9e}
+#menu .duelPaint [aria-pressed=true]{outline:2px solid #e0ff69;outline-offset:2px}
+#menu #driverName{font:600 16px Arial;padding:8px 12px}
+#menu .seat bdi{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:48%}
+#menu .seat b{white-space:nowrap}
 #menu .invite button{width:auto;margin:0;padding:11px 14px;font-size:14px}
-#menu.duel p{font-size:14px;line-height:1.36;margin:12px 0}
+#menu.duel p{font-size:13px;line-height:1.3;margin:8px 0}
 #menu.duel button:disabled{opacity:.6}
 #menu .seat{border-top:1px solid #9be5ff63;padding:7px 5px;font-size:14px}
 .seat i{width:15px;height:15px;border-radius:50%;box-shadow:inset 2px 2px 4px white,0 1px 5px #0347}
 .seat b{margin-left:auto;color:#eaffad}
+@media(max-height:760px){
+ #menu.duel{padding:15px 18px;border-radius:26px}
+ #menu.duel h1{margin:5px 0;font-size:26px}
+ #menu.duel .invite,#menu.duel .duelCars,#menu.duel .duelPaint{margin:7px 0}
+ #menu.duel .seat{padding:5px;font-size:13px}
+ #menu.duel>button{padding:8px 14px;margin-top:7px}
+}
+@media(max-height:590px){
+ #menu.duel .seat{padding:3px 4px}
+ #menu.duel p{margin:4px 0;font-size:12px}
+ #menu.duel h1{display:inline-block;font-size:21px;margin:0 6px 0 0}
+ #menu.duel>small:first-child{display:none}
+ #menu.duel small{font-size:10px}
+}
 #frameMeter{position:fixed;bottom:1vh;left:50%;transform:translateX(-50%);border-radius:25px;background:#00365fce;color:#afffff;font:12px monospace;padding:4px 10px;pointer-events:none;white-space:nowrap}
 </style>
 <canvas id="display"></canvas><canvas id="film"></canvas>
@@ -132,7 +155,7 @@ canvas{display:block;width:100%}
 <div class="blind" id="leftCar" hidden></div><div class="blind" id="rightCar" hidden></div>
 <div id="place" hidden><b></b><sup></sup></div>
 <button id="power" hidden data-act="power"><strong></strong><span></span></button>
-<div id="stats" hidden></div><div id="notice" hidden></div><div id="hint"><kbd>W</kbd> Drive　<kbd>A</kbd><kbd>D</kbd> Steer　<kbd>S</kbd> Brake　<kbd>Space</kbd> Drift　<kbd>Shift</kbd> Boost</div>
+<div id="stats" hidden></div><div id="notice" hidden></div><div id="hint"><kbd>W</kbd> Drive　<kbd>A</kbd><kbd>D</kbd> Steer　<kbd>S</kbd> Brake　<kbd>Space</kbd> Drift　<kbd>Shift</kbd> Boost　<kbd>Q</kbd> Look back</div>
 <div id="touch"><button data-key="KeyA">◀︎</button><button data-key="KeyD">▶︎</button><button style="margin-left:auto" data-key="Space">DRIFT</button><button data-key="ShiftLeft">N₂O</button><button data-key="KeyS">▼</button><button data-key="KeyW" class="primary">▲</button></div>
 </main>
 <section id="menu" hidden></section>

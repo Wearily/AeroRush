@@ -1,3 +1,4 @@
+import {fleet} from './fleet.js'
 import {gardens} from './soundings.js'
 import {vista,dusk,lotus,polar} from './worlds.js'
 import {landscape} from './scenery.js'
@@ -638,7 +639,7 @@ export function scape(scene,assets,distant){
  template('Fan',fans,garden,marine)
  colonies.forEach((set,i)=>template(['PlateCoral','Thicket','Sponge'][i],set,garden,marine))
  template('Kelp',kelp,garden,new T.MeshLambertMaterial({color:0x08ce76,side:T.DoubleSide}))
- copies(reef,new T.IcosahedronGeometry(1,1),new T.MeshLambertMaterial(),coral,74)
+ copies(reef,new T.IcosahedronGeometry(1,1),new T.MeshLambertMaterial(),[...cells(coral,74)].flat())
  for(let s=827;s<1450;s+=76){
   let p=group(reef)
   for(let key of ['Ray','FinL','FinR'])stamp(p,assets.getObjectByName(key),[0,0,0],1.95)
@@ -725,7 +726,8 @@ export function scape(scene,assets,distant){
  // Geometric detail is removed from the low-resolution road reflection at long range.
  const fine=group(world)
  const updateCoast=coast(fine)
- return {surface,world,reef,details,garden,fine,reflection,mirror,glints:updateCoast,update(t,b,rain){
+ const prepareSchools=fleet(reef,schools.map(({q})=>({car:q})))
+ return {surface,world,reef,details,garden,fine,prepareSchools,water:{sea,ceiling},resetLevels(){for(const pair of levels)pair.near.visible=true},reflection,mirror,glints:updateCoast,update(t,b,rain){
   const d=depth(b.s),p=pt(b.s)
   sky.scale.setScalar(d>.87?.16:1)
   time.value=t;wet.value=rain;deep.value=d

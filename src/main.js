@@ -51,7 +51,15 @@ const [,cloudArt,motors,vista,trafficData,distant]=await Promise.all([
  })),
  ...['motors','vista','traffic',...(island?['distance']:[])].map(model)
 ])
-if(renderer.backend.isWebGPUBackend)renderer.onDeviceLost=()=>{sessionStorage.aeroGL='1';location.reload()}
+if(renderer.backend.isWebGPUBackend)renderer.onDeviceLost=()=>{
+ sessionStorage.aeroGL='1'
+ if(invite&&!location.hash&&$('menu').classList.contains('duel')){
+  const url=new URL(location.href)
+  url.hash='#r'+invite.course+invite.event+invite.key
+  history.replaceState(null,'',url)
+ }
+ location.reload()
+}
 console.log('Aero Rush',renderer.backend.isWebGPUBackend?'WebGPU':'WebGL 2')
 const hemi=new T.HemisphereLight(0xfafcff,0x5b595b,1.69),sun=new T.DirectionalLight(0xfff8e5,2.26)
 sun.position.set(-41,60,37);scene.add(hemi,sun)
@@ -373,7 +381,7 @@ resize();onresize=resize
 // change between draws, so update the hierarchy once after posing the proxy.
 scene.matrixWorldAutoUpdate=false
 const prepareFleet=fleet(scene,ai)
-const prepareViews=visibility(scene,[city.surface,city.details,city.fine,city.garden])
+const prepareViews=visibility(scene,[city.surface,city.details,city.fine,city.garden],city.water)
 const normal=V(),contact=V(),mirrorTarget=V()
 const reefFog=new T.Color(0x007eaf),reefSun=new T.Color(0xcdfaff)
 function updatePose(o){
@@ -389,13 +397,14 @@ function render(dt){
  sun.color.set(polar?0x9ddcff:dusk?0xffb28a:0xfff8e5).lerp(reefSun,under)
  sun.intensity=polar?1.26:dusk?1.45:2.68-wet*.63;hemi.intensity=polar?.96:dusk?1.16:1.47-wet*.16
  if(garage&&drag===null&&t>hold)orbit+=dt*.192
- let h=garage?p.h+.69+orbit:chase
+ const rear=!mode&&keys.KeyQ
+ let h=garage?p.h+.69+orbit:rear?body.bearing+PI:chase
  let dist=(garage?7.24:wide?8.61:5.71)+max(0,1.6-cam.aspect)*3.6
- let pitch=garage?0:(body.cameraPitch??p.pitch)*.88
+ let pitch=garage?0:(body.cameraPitch??p.pitch)*(rear?-.88:.88)
  let height=garage?1.38:wide?3.48:2.02
  cam.position.set(p.x-sin(h)*dist,p.y+height-dist*Math.tan(pitch)+(garage?0:body.lift*.42+body.shock*.031*sin(t*47)),p.z+cos(h)*dist)
  cam.fov=ease(cam.fov,garage?43:54+abs(body.v)*.071+(body.nitro||body.pad||body.active==='rush'?7:0),6,dt)
- cam.rotation.set(pitch-(garage?(cam.aspect<.95?.265:.082):wide?.224:.113),-h+(garage&&cam.aspect>.95?.196:0),garage?0:body.roll*.17+(body.cameraBank??p.bank)*.21,'YXZ')
+ cam.rotation.set(pitch-(garage?(cam.aspect<.95?.265:.082):wide?.224:.113),-h+(garage&&cam.aspect>.95?.196:0),garage?0:(rear?-1:1)*(body.roll*.17+(body.cameraBank??p.bank)*.21),'YXZ')
  if(mode==='finish')filmFinish(cam,body,p,race,menu.getBoundingClientRect())
  else if(cam.view?.enabled)cam.clearViewOffset()
  // Beyond three optical depths the exp² fog transmits less than
@@ -422,6 +431,7 @@ function render(dt){
  // Pose everything needed by either camera before hiding the main-only groups.
  scene.traverseVisible(updatePose)
  prepareFleet(cam,mirror)
+ if(city.reef.visible)city.prepareSchools?.(cam,mirror,city.water)
  pavilion.visible=podium.visible=false;surface.visible=false
  city.fine.visible=city.details.visible=city.garden.visible=false
  if(!garage)shell.visible=false
@@ -439,24 +449,8 @@ const clock=x=>Math.floor(x/60)+':'+(x%60).toFixed(2).padStart(5,'0')
 let chapter=0
 let drag=null,hold=0,selection=world,difficulty=Number(sessionStorage.aeroPace??2)
 let soloWeather
-const online=duel({
- connect:connection,button,show:()=>openMenu('duel'),car:()=>player,pace:()=>difficulty,
- // Warm the track and rival materials behind the lobby instead of drawing
- // free drive first and compiling the start grid during the countdown.
- preview(index,seat,roster){
-  requestAnimationFrame(()=>requestAnimationFrame(()=>{
-   if(mode!=='duel'||!$('token'))return
-   const oldRace=race,oldBody=body,oldChase=chase
-   const e=events[index],drivers=grid(roster,e,difficulty)
-   race={e,ai:drivers.filter(a=>a.seat!==seat)}
-   body=drivers[seat];chase=body.bearing
-   try{atmosphere(0);render(0)}
-   finally{race=oldRace;body=oldBody;chase=oldChase}
-  }))
- },
- begin(next,local,roster){
-  if(!race?.net)soloWeather=skyMode
-  race=next;onlineDrivers.clear()
+function assignModels(roster){
+  onlineDrivers.clear()
   // Guests can all choose the same model. Reuse the solo fleet and only
   // allocate additional shells when the selected grid requires them.
   race.ai.forEach((driver,i)=>{
@@ -469,6 +463,43 @@ const online=duel({
    onlineDrivers.set(model,i)
    model.paint.color.setHex(roster[driver.seat].color)
   })
+}
+let pendingPreview,previewId=0,priming=false
+const online=duel({
+ connect:connection,button,show:()=>openMenu('duel'),car:()=>player,pace:()=>difficulty,
+ paints:palette,
+ customize(id,color){
+  player=vehicles[id];body.id=id
+  if(color!=null)player.paint.color.setHex(color)
+  sessionStorage.aeroGarage=JSON.stringify([id,...vehicles.map(v=>v.paint.color.getHex())])
+ },
+ // Warm the track and rival materials behind the lobby instead of drawing
+ // free drive first and compiling the start grid during the countdown.
+ preview(index,seat,roster){
+  const ticket=++previewId
+  const draw=()=>requestAnimationFrame(()=>requestAnimationFrame(()=>{
+   if(ticket!==previewId||mode!=='duel'||!$('token'))return
+   const oldRace=race,oldBody=body,oldChase=chase
+   const e=events[index],drivers=grid(roster,e,difficulty)
+   race={e,net:true,ai:drivers.filter(a=>a.seat!==seat)}
+   assignModels(roster)
+   body=drivers[seat];chase=body.bearing
+   try{atmosphere(0);render(0)}
+   finally{
+    race=oldRace;body=oldBody;chase=oldChase
+    onlineDrivers.clear()
+    ai.forEach((a,i)=>a.paint.color.setHex(paints[[2,4,3,5,1][i]]))
+   }
+  }))
+  if(priming)pendingPreview=draw
+  else draw()
+ },
+ begin(next,local,roster){
+  if(!race?.net)soloWeather=skyMode
+  race=next
+  player=vehicles[local.id]
+  player.paint.color.setHex(roster[local.seat].color)
+  assignModels(roster)
   t=0;skyMode=0;wet=.27;started=true;cam.fov=54
   body=local;chase=body.bearing
   openMenu('')
@@ -546,7 +577,17 @@ function openMenu(name){
   }else html+=button('start'+events.indexOf(race.e),'Race again','primary')+button('events','Other courses')
   html+=button('free','Free drive')
  }
+ const editing=name==='duel'&&document.activeElement?.id==='driverName'?document.activeElement:null
  menu.innerHTML=html
+ const nickname=$('driverName')
+ if(nickname){
+  nickname.oninput=()=>online.rename(nickname.value)
+  nickname.onkeydown=e=>{if(e.key==='Enter')nickname.blur()}
+  if(editing){
+   nickname.value=editing.value;nickname.focus({preventScroll:true})
+   nickname.setSelectionRange(editing.selectionStart,editing.selectionEnd)
+  }
+ }
  if(name==='radio')radio.bind()
  if(name==='map')drawMap($('big'),true)
 }
@@ -758,6 +799,36 @@ function hud(){
  }
  hide($('notice'),!notice);label($('notice'),notice)
 }
+// Project the visible remote models after the camera has been updated.
+// The label layout uses CSS pixels so dynamic render scale never blurs text.
+const tagPoint=V(),tags=[]
+function driverTags(){
+ const c=$('film').getContext('2d'),w=innerWidth,h=innerHeight
+ c.save();c.font='italic bold 13px Arial';c.textAlign='center';c.textBaseline='middle'
+ tags.length=0
+ for(const [model,i] of onlineDrivers){
+  const a=race.ai[i]
+  if(a.bot||!model.car.visible)continue
+  tagPoint.copy(model.car.position);tagPoint.y+=2.25+a.lift
+  tagPoint.applyMatrix4(cam.matrixWorldInverse)
+  const distance=-tagPoint.z
+  if(distance<1||distance>95)continue
+  tagPoint.applyMatrix4(cam.projectionMatrix)
+  if(abs(tagPoint.x)>1||abs(tagPoint.y)>1)continue
+  const text=online.nameFor(a.seat),r=min(80,Math.ceil(c.measureText(text).width/2)+13)
+  const x=Math.round((tagPoint.x+1)*w/2)
+  let y=Math.round((1-tagPoint.y)*h/2)-12
+  while(tags.some(q=>abs(q.x-x)<q.r+r+3&&abs(q.y-y)<26))y-=26
+  tags.push({x,y,r})
+  c.globalAlpha=clamp((95-distance)/30,0,1)
+  const fill=c.createLinearGradient(0,y-11,0,y+11)
+  fill.addColorStop(0,'#69e4ff');fill.addColorStop(.48,'#087eb4');fill.addColorStop(.52,'#004877');fill.addColorStop(1,'#009bc4')
+  c.fillStyle=fill;c.strokeStyle='#deffff';c.lineWidth=1.4
+  c.beginPath();c.roundRect(x-r,y-11,2*r,22,11);c.fill();c.stroke()
+  c.fillStyle='white';c.fillText(text,x,y+1,2*r-14)
+ }
+ c.restore()
+}
 function atmosphere(dt){
  let target=skyMode===1?.09:skyMode===2?1:.09+.91*clamp((.04-cos((t-12)*TAU/146))*2.5,0,1)
  wet=ease(wet,target,1.7,dt)
@@ -830,6 +901,25 @@ if(meter){
  meter.id='frameMeter'
  document.body.append(meter)
 }
+// Exercise both tunnel approaches behind the loading screen. Use the real
+// cameras, formats and lights so the reflection and screen pipelines match.
+// A single triangle binds each visible mesh's buffers without drawing the scene.
+function primePassage(s){
+ const original=body,heading=chase,fov=cam.fov,previous=renderer.getRenderObjectFunction()
+ renderer.setRenderObjectFunction((o,scene,camera,g,...rest)=>{
+  const count=g.drawRange.count
+  g.drawRange.count=min(count,3)
+  try{renderer.renderObject(o,scene,camera,g,...rest)}
+  finally{g.drawRange.count=count}
+ })
+ try{
+  cam.fov=68;reset(0,s);render(0)
+ }finally{
+  body=original;chase=heading;cam.fov=fov
+  renderer.setRenderObjectFunction(previous)
+ }
+}
+
 let last=performance.now()
 function frame(now){
  controls()
@@ -860,7 +950,9 @@ function frame(now){
   if(mode==='duelPause')Object.assign(input,{turn:0,gas:0,brake:0,boost:false,hand:false})
   for(let rem=dt;rem>0&&(!mode||mode==='duelPause');rem-=step)tick(min(rem,step))
   if(race?.net)online.transmit()
-  atmosphere(dt);render(dt);if(!mode)hud()
+  atmosphere(dt);render(dt)
+  if(!mode&&race?.net)driverTags()
+  if(!mode)hud()
   if(!mode||mode==='finish')radio.update(body,input,race?race.ai:pacers,wet,mode==='finish')
   if(!$('loader').hidden)$('loader').hidden=true
  }
@@ -868,10 +960,26 @@ function frame(now){
 }
 // A same-page invitation can arrive as a fragment change without navigation.
 addEventListener('hashchange',()=>{if(invitation(location.hash))location.reload()})
+priming=island
 if(arrival.hash==='#duel'||invite){
  arrival.hash='';arrival.searchParams.set('world',world.id)
  history.replaceState(null,'',arrival.href)
  online.open(invite)
  $('loader').hidden=true
+}
+if(priming){
+ // Claim an invited seat before any warmup. The host may start at any time.
+ $('display').style.visibility='hidden'
+ for(const s of [790,815,850,1455,1500]){
+  await new Promise(resolve=>setTimeout(resolve,0))
+  if(race?.net||invite&&mode!=='duel')break
+  if(!invite)$('status').textContent='Preparing Reef Passage…'
+  primePassage(s)
+ }
+ $('display').style.visibility=''
+ city.resetLevels()
+ priming=false
+ pendingPreview?.()
+ last=performance.now()
 }
 frame(performance.now())

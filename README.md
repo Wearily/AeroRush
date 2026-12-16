@@ -13,7 +13,7 @@ Run `npm start` with Python 3 installed and open http://localhost:3000. The game
 - Draft behind a moving rival to gain speed and refill boost. Pull alongside as the slipstream bar fills. Side arrows turn orange when another car is very close.
 - On a standard gamepad, use the left stick for steering and the right and left triggers for throttle and brake. With Xbox labels, A boosts, B drifts, X uses an item, Y recovers and Start pauses.
 - Start on the right. Use the entire track to overtake. At the two Aqua Vista forks, steer left onto the longer lime route with boost pads. Follow the white line on the map for the main racing line. Lime marks the alternatives.
-- C toggles chase distance. R recovers the car on the right. The minimap rotates with the car’s heading. M opens the north-up map. Escape or P pauses. Weather options are in Pause.
+- Hold Q to look back from in front of the car. Release Q to return to the chase view. C toggles chase distance. R recovers the car on the right. The minimap rotates with the car’s heading. M opens the north-up map. Escape or P pauses. Weather options are in Pause.
 - Sound starts on a key press or tap. Tap the speaker to toggle mute. Press N to skip, or open Pause → Aero Radio for track controls, repeat, music, engine and overall game sound levels, and local file import. Personal additions stay on this page and clear when you reload or switch worlds. In Garage, drag the background to inspect a car, choose a paint and press Drive.
 - Select Race to choose a world, then an event or Free drive. Switching worlds loads a new page and keeps your car, paint and rival setting. Quick races default to Expert. Tap Rivals to cycle through Relaxed, Sport, Expert and Ace.
 - After the finish, the results stay fixed while the car drives on through five moving camera shots. Free drive returns manual control at the current position.
@@ -22,12 +22,12 @@ Run `npm start` with Python 3 installed and open http://localhost:3000. The game
 
 1. Open Race, choose a world, then select Aqua Link and an event.
 2. Select **Copy link** and send the same private link to up to five friends. Opening it loads the right world and joins the room automatically.
-3. Check the six seats and press **Start race**. AI drivers fill every open seat. A full room or a race in progress rejects new arrivals.
+3. Set a driver name, choose a car and pick a paint in the lobby. Everyone sees your selections. Names appear above human rivals on the track. The host can then press **Start race**. AI drivers fill every open seat. A full room or a race in progress rejects new arrivals.
 4. Keep the host tab open. If a guest leaves mid-race, an AI driver takes over that car. If the host leaves, the session ends. After the human players finish, everyone can ready up for a rematch.
 
 Aqua Link races include car-to-car contact, drafting, power-ups and each driver's car and paint. The clock continues while the menu is open. Each player's browser records their finish time. Cars continue on autopilot beyond the line and can no longer interfere with drivers still racing. Multiplayer results do not affect career progress.
 
-The invite contains a random room key in the URL fragment. Anyone with the link can join an open seat. Only share it with people you trust, as direct connections can reveal IP addresses. PeerJS Cloud handles signaling. WebRTC connects each player to the host, using a relay if necessary and available. The host browser simulates AI and distributes movement and race events. The game needs no dedicated race server. Restrictive networks and service outages can prevent connections.
+The invite contains a random room key in the URL fragment. Anyone with the link can join an open seat. Only share it with people you trust, as direct connections can reveal IP addresses. PeerJS Cloud handles signaling. WebRTC connects each player to the host, using a relay if necessary and available. The host browser simulates AI and distributes movement and race events. The game needs no dedicated race server. Invites retry setup up to three times. If the host still has the room open, **Retry invite** reconnects without reloading the game. Restrictive networks and service outages can prevent connections, especially if no TURN relay is available.
 
 ## Frame timing
 

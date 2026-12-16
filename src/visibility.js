@@ -123,7 +123,32 @@ export function mirrorRows(road,frustum,matrix,height){
  return Math.min(height,Math.ceil(height*(.534+h*.5))+4)
 }
 
-export function visibility(scene,excluded=[]){
+// The ocean and the tunnel ceiling are opaque, double-sided horizontal
+// planes. Only reject bounds entirely across the water and inside its edges.
+// A camera close enough to clip the plane must still see both sides.
+export class WaterView extends T.Frustum{
+ setWater(camera,plane){
+  this.side=0
+  if(!plane?.visible)return
+  const {x,y,z}=plane.position,{width,height}=plane.geometry.parameters,p=camera.position
+  this.left=x-width/2+.5;this.right=x+width/2-.5
+  this.back=z-height/2+.5;this.front=z+height/2-.5
+  if(p.x<this.left||p.x>this.right||p.z<this.back||p.z>this.front||Math.abs(p.y-y)<camera.near*2)return
+  this.side=Math.sign(p.y-y)
+  this.y=y
+ }
+ intersectsBox(box){
+  if(this.side&&box.min.x>this.left&&box.max.x<this.right&&box.min.z>this.back&&box.max.z<this.front&&
+    (this.side>0?box.max.y<this.y-.1:box.min.y>this.y+.1))return false
+  return super.intersectsBox(box)
+ }
+ intersectsSphere(sphere){
+  const {center:p,radius:r}=sphere
+  if(this.side&&(p.y-this.y)*this.side+r<-.1&&p.x-r>this.left&&p.x+r<this.right&&p.z-r>this.back&&p.z+r<this.front)return false
+  return super.intersectsSphere(sphere)
+ }
+}
+export function visibility(scene,excluded=[],water){
  scene.updateMatrixWorld(true)
  const batches=[],road=[]
  scene.traverse(o=>{
@@ -138,7 +163,7 @@ export function visibility(scene,excluded=[]){
   }
  })
  let width=0,height=0
- const main=new T.Frustum(),reflected=new T.Frustum(),vp=new T.Matrix4()
+ const main=new WaterView(),reflected=new WaterView(),vp=new T.Matrix4()
  return (cam,mirror,target,garage)=>{
   if(mirror!==cam)mirror.layers.set(1)
   cam.updateMatrixWorld();mirror.updateMatrixWorld()
@@ -153,6 +178,12 @@ export function visibility(scene,excluded=[]){
   const f=rows/target.height,e=vp.elements
   for(let i=1;i<16;i+=4)e[i]=(e[i]-(1-f)*e[i+2])/f
   reflected.setFromProjectionMatrix(vp)
+  if(water){
+   main.setWater(cam,water.ceiling.visible?water.ceiling:water.sea)
+   // The sea belongs to the main-only road surface.
+   reflected.setWater(mirror,water.ceiling)
+   water.main=main;water.reflected=reflected
+  }
   for(const update of batches)update(main,reflected)
   return rows<target.height
  }

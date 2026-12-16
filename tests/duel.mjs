@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {preconnect,roomKey,invitation,pack,unpack} from '../src/peer.js'
-import {duel,follow,grid,seats} from '../src/duel.js'
+import {directory,preconnect,roomKey,invitation,pack,unpack} from '../src/peer.js'
+import {driverName,duel,follow,grid,seats} from '../src/duel.js'
 import {beginFinish,rollOut} from '../src/finish.js'
 import {init,collision,delta,L} from '../src/physics.js'
 
@@ -66,10 +66,11 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  let hub
  const users=[]
  function create(){
-  const u={html:'',id:users.length}
+  const u={html:'',id:users.length,model:1,paint:0x123456}
   users.push(u)
   u.room=duel({
-   car:()=>({id:1,paint:{color:{getHex:()=>0x123456}}}),
+   car:()=>({id:u.model,paint:{color:{getHex:()=>u.paint}}}),
+   customize(id,color){u.model=id;u.paint=color??u.paint},
    pace:()=>2,button:a=>a,
    show:()=>{u.html=u.room.panel()},begin:(r,b)=>{u.r=r;u.b=b},
    result:()=>{},exit:()=>{},
@@ -92,6 +93,20 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  await flush()
  assert.match(users.pop().html,/All six seats/)
  for(const p of users)assert.match(p.html,/6 \/ 6/)
+ host.room.action('duel-car0')
+ users[1].room.action('duel-car0')
+ users[1].room.action('duel-paint2')
+ await flush()
+ host.room.rename('Aqua')
+ users[1].room.rename('  Blue & Sky  ')
+ await flush()
+ for(const p of users){
+  assert.equal(p.room.nameFor(0),'Aqua')
+  assert.equal(p.room.nameFor(1),'Blue & Sky')
+  assert.match(p.room.panel(),/Blue &amp; Sky/)
+  assert.match(p.room.panel(),/background:#9aff00/)
+  assert.equal((p.room.panel().match(/<b>Cirrus/g)||[]).length,2)
+ }
  const before=performance.now()
  host.room.action('duel-launch')
  await flush()
@@ -99,6 +114,7 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  assert(host.r.at>=before+3000&&host.r.at<=performance.now()+3000)
  for(const p of users){
   assert.equal(p.r.ai.length,5)
+  assert.equal([p.b,...p.r.ai].find(a=>a.seat===1).id,0)
   assert.equal(p.r.ai.some(a=>a.bot),false)
  }
  await flush()
@@ -189,4 +205,30 @@ test('invite negotiation starts before the scene loads and hands off one connect
  hooks.message(client,{type:'lobby'})
  close()
  assert.deepEqual(trace.slice(2),['joined','lobby','closed'])
+})
+
+test('room nicknames are short plain text',()=>{
+ assert.equal(driverName(' <b> Re\u202eef </b> '),'b Reef /b')
+ assert.equal(driverName('1234567890123456789'),'1234567890123456')
+ assert.equal(driverName(9),'')
+})
+
+test('a failed invite starts a fresh peer and ignores stale callbacks',async t=>{
+ t.mock.timers.enable({apis:['setTimeout']})
+ const trace=[],peers=[]
+ const close=await directory('invite',false,{
+  status:()=>{},error:assert.fail,enter:c=>trace.push(c)
+ },async(key,host,hooks)=>{
+  peers.push(hooks)
+  return ()=>trace.push('closed')
+ })
+ peers[0].error('offline')
+ t.mock.timers.tick(1000)
+ await Promise.resolve()
+ peers[0].enter('late')
+ peers[1].enter('new')
+ close()
+ t.mock.timers.tick(40000)
+ assert.deepEqual(trace,['closed','new','closed'])
+ assert.equal(peers.length,2)
 })

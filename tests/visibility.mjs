@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as T from 'three/webgpu'
-import {visibility,mirrorRows} from '../src/visibility.js'
+import {visibility,mirrorRows,WaterView} from '../src/visibility.js'
 
 test('static instances follow both cameras, preserving color order and buffer capacity',()=>{
  const scene=new T.Scene(),a=new T.PerspectiveCamera(60,1,.1,40),b=a.clone()
@@ -113,4 +113,31 @@ test('pooled scenery follows independent near and far switches without moving th
  update(cam,mirror,target,false)
  assert.equal(mesh.geometry.instanceCount,1)
  assert.equal(mesh.instanceMatrix.array[12],2)
+})
+
+test('opaque water only hides fully covered geometry on the opposite side',()=>{
+ const cam=new T.PerspectiveCamera(90,1,.1,100)
+ const water=new T.Mesh(new T.PlaneGeometry(30,30))
+ const view=new WaterView().setFromProjectionMatrix(cam.projectionMatrix)
+ const box=new T.Box3(new T.Vector3(-1,-3,-9),new T.Vector3(1,-1,-6))
+ const fish=new T.Sphere(new T.Vector3(0,-2,-8),1)
+ cam.position.y=2
+ view.setWater(cam,water)
+ assert.equal(view.intersectsBox(box),false)
+ assert.equal(view.intersectsSphere(fish),false)
+ box.max.y=.1
+ assert.equal(view.intersectsBox(box),true)
+ box.max.y=-1;box.min.z=-18
+ assert.equal(view.intersectsBox(box),true)
+ for(const y of [-3,.01]){
+  cam.position.y=y
+  view.setWater(cam,water)
+  assert.equal(view.intersectsSphere(fish),true)
+ }
+ cam.position.y=-3;fish.center.y=2
+ view.setWater(cam,water)
+ assert.equal(view.intersectsSphere(fish),false)
+ water.visible=false
+ view.setWater(cam,water)
+ assert.equal(view.intersectsSphere(fish),true)
 })

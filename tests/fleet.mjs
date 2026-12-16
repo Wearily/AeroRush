@@ -47,3 +47,29 @@ test('rival wheels share draws while preserving handedness, pose, visibility and
  update(cam,mirror)
  assert.equal(batches[0].visible,false)
 })
+
+test('fish retain their local offsets when animated schools share a draw',()=>{
+ const reef=new T.Group(),fish=new T.BoxGeometry(),material=new T.MeshBasicMaterial()
+ const schools=[-2,2].map(x=>{
+  const car=new T.Group(),school=new T.InstancedMesh(fish,material,2)
+  car.position.set(x,1,-20);car.rotation.y=x*.25
+  for(let i=0;i<2;i++)school.setMatrixAt(i,new T.Matrix4().makeTranslation(i,0,0))
+  car.add(school);reef.add(car)
+  return {car}
+ })
+ const update=fleet(reef,schools),batch=reef.children.at(-1)
+ const cam=new T.PerspectiveCamera(65,1,.1,100)
+ reef.updateMatrixWorld(true)
+ update(cam,cam)
+ assert.equal(batch.geometry.instanceCount,4)
+ for(let i=0;i<4;i++){
+  const parent=schools[i>>1].car,m=new T.Matrix4()
+  batch.getMatrixAt(i,m)
+  const target=new T.Vector3(i%2,0,0).applyMatrix4(parent.matrixWorld)
+  assert.ok(target.distanceTo(new T.Vector3().setFromMatrixPosition(m))<1e-5)
+ }
+ schools[0].car.position.z=40
+ reef.updateMatrixWorld(true)
+ update(cam,cam)
+ assert.equal(batch.geometry.instanceCount,2)
+})

@@ -8,6 +8,10 @@ import {resetRace,driveRival} from './rivals.js'
 const now=()=>performance.now()
 const field=id=>globalThis.document?.getElementById(id)
 const valid=p=>p&&[0,1].includes(p.id)&&Number.isInteger(p.color)&&p.color>=0&&p.color<=0xffffff
+export function driverName(value){
+ return typeof value==='string'?Array.from(value.normalize('NFC').replace(/[\p{Cc}\p{Cf}<>]/gu,'').replace(/\s+/gu,' ').trim()).slice(0,16).join(''):''
+}
+const htmlName=s=>s.replaceAll('&','&amp;').replaceAll('"','&quot;')
 const colors=[0xf4faff,0x0065f6,0x9aff00,0xff2a38,0xc592fd,0xb7d1e9]
 export function seats(){
  return colors.map((color,i)=>({id:i?1-i%2:0,color,bot:true}))
@@ -35,9 +39,11 @@ export function follow(car,sample,elapsed,dt){
  car.spin=sample.spin+sample.v*ahead/.354
 }
 
-export function duel({button,show,car,begin,exit,result,pace,preview,connect=directory}){
+export function duel({button,show,car,begin,exit,result,pace,preview,paints=()=>colors,customize,connect=directory}){
  let stopNetwork,generation=0,state,notice='',host,key,event,code,roster,me,server
  const clients=new Map()
+ let retryInvite,nickname=''
+ try{nickname=driverName(globalThis.localStorage?.getItem('aeroDriver'))}catch{}
  let match,cars,previous,round,nextMove,times,ready,lag,joinTimer
  function stop(){
   clearTimeout(joinTimer)
@@ -46,20 +52,52 @@ export function duel({button,show,car,begin,exit,result,pace,preview,connect=dir
  }
  function lobby(next,message=''){
   if(next!=='wait')clearTimeout(joinTimer)
-  const entering=next==='room'&&state!=='room'
   state=next;notice=message;show()
-  if(entering)preview?.(event,me,roster)
+  if(next==='room')preview?.(event,me,roster)
  }
  function fail(message){stop();exit();lobby('error',message)}
  function open(invite){
-  stop()
+  stop();retryInvite=null
   if(!invite)return lobby('pick')
   if(!events[invite.event]||worlds[invite.course]!==world)return fail('This link is invalid. Ask for a new invitation.')
+  retryInvite=invite
   join(false,invite.event,invite.key)
  }
  function profile(){
   const player=car()
-  return {id:player.id,color:player.paint.color.getHex(),bot:false}
+  return {id:player.id,color:player.paint.color.getHex(),bot:false,name:nickname}
+ }
+ function nameFor(i){
+  return roster[i].bot?'AI '+i:driverName(roster[i].name)||(i===0?'Host':'Driver '+(i+1))
+ }
+ function renamed(seat,value){
+  if(!roster[seat]||roster[seat].bot)return
+  roster[seat].name=driverName(value)
+  const label=field('driver'+seat)
+  if(label)label.textContent=nameFor(seat)
+  if(host)send('name',{seat,name:roster[seat].name})
+ }
+ function rename(value){
+  const name=driverName(value)
+  if(name===nickname)return
+  nickname=name
+  try{globalThis.localStorage?.setItem('aeroDriver',name)}catch{}
+  if(state!=='room'&&state!=='wait')return
+  if(me>=0)renamed(me,name)
+  if(!host&&server)send('name',{name})
+ }
+ function selection(seat,p){
+  if(match||!valid(p)||!roster[seat]||roster[seat].bot)return
+  roster[seat].id=p.id;roster[seat].color=p.color
+  if(host&&state==='room')sync()
+ }
+ function choose(id,color){
+  if(match||!customize||!['room','wait'].includes(state))return
+  customize(id,color)
+  const p=profile()
+  if(me>=0)selection(me,p)
+  if(!host&&server)send('customize',p)
+  if(!host||state==='wait')show()
  }
  function broadcast(p){
   for(const c of clients.values())c.send(p)
@@ -155,12 +193,14 @@ export function duel({button,show,car,begin,exit,result,pace,preview,connect=dir
    setTimeout(()=>c.close(),1000);return
   }
   c.seat=seat;clients.set(seat,c)
-  roster[seat]={id:p.id,color:p.color,bot:false}
+  roster[seat]={id:p.id,color:p.color,bot:false,name:driverName(p.name)}
   sync()
  }
  function message(c,p){
   if(host){
    if(p.type==='join')return accept(c,p)
+   if(p.type==='customize'&&clients.get(c.seat)===c)return selection(c.seat,p)
+   if(p.type==='name'&&clients.get(c.seat)===c&&!match)return renamed(c.seat,p.name)
    if(clients.get(c.seat)!==c||!match||p.round!==round)return
    if(p.type==='finish')score(c.seat,p.time,p.pose)
    if(p.type==='again')again(c.seat)
@@ -174,6 +214,7 @@ export function duel({button,show,car,begin,exit,result,pace,preview,connect=dir
      p.roster.every(r=>valid(r)&&typeof r.bot==='boolean')&&Number.isInteger(p.seat)&&p.seat>=1&&p.seat<6){
    me=p.seat;roster=p.roster;return lobby('room')
   }
+  if(p.type==='name'&&!match&&Number.isInteger(p.seat))return renamed(p.seat,p.name)
   if(p.round!==round)return
   if(p.type==='start'&&(state==='room'||match&&ready.has(me))){
    if(!Number.isFinite(p.at)||p.at>now()+8000)return fail('Clock sync failed. Rejoin a fresh room.')
@@ -225,7 +266,7 @@ export function duel({button,show,car,begin,exit,result,pace,preview,connect=dir
    status,
    ready:()=>lobby('room'),
    enter(c){
-    if(host){setTimeout(()=>{if(c.seat==null)c.close()},30000);return}
+    if(host){setTimeout(()=>{if(c.seat==null)c.close()},60000);return}
     status('Connected · Waiting for a seat…')
     joinTimer=setTimeout(()=>fail('The host did not respond. Ask them to keep the game open and try the link again.'),12000)
     server=c;c.send({type:'join',version:4,key,course:world.id,event,...profile()})
@@ -243,17 +284,28 @@ export function duel({button,show,car,begin,exit,result,pace,preview,connect=dir
   }catch{hooks.error('Unable to connect. Check your browser and network, then try again.')}
  }
  function row(i,tail){
-  const seat=roster[i],name=seat.bot?'AI '+i:i===0?'Host':'Driver '+(i+1)
-  return '<div class="seat"><i style="background:#'+seat.color.toString(16).padStart(6,'0')+'"></i>'+name+(i===me?' · You':'')+'<b>'+tail+'</b></div>'
+  const seat=roster[i]
+  return '<div class="seat"><i style="background:#'+seat.color.toString(16).padStart(6,'0')+'"></i><bdi id="driver'+i+'">'+htmlName(nameFor(i))+'</bdi>'+(i===me?' · You':'')+'<b>'+tail+'</b></div>'
+ }
+ function garage(){
+  const {id,color}=profile()
+  const cars=['Cirrus GT','Pelago V8–S'].map((name,i)=>
+   '<button data-act="duel-car'+i+'" aria-pressed="'+(id===i)+'">'+name+'</button>').join('')
+  const swatches=paints().map((hex,i)=>{
+   const rgb='#'+hex.toString(16).padStart(6,'0')
+   return '<button aria-label="Paint '+rgb+'" aria-pressed="'+(hex===color)+'" data-act="duel-paint'+i+'" style="--paint:'+rgb+'"></button>'
+  }).join('')
+  return '<div class="duelCars">'+cars+'</div><div class="duelPaint" role="group" aria-label="Paint">'+swatches+'</div>'
  }
  function panel(){
   const title='<h1>Aqua Link</h1>'
   if(state==='pick')return title+'<p>Invite up to five friends with one link. AI drivers fill open seats. Keep the host tab open during the race.</p>'+
    events.map((e,i)=>button('duel-host'+i,e.name+' <span>Host ›</span>',i?'':'primary')).join('')+button('duel-back','Back to courses')
-  if(state!=='room')return title+'<p id="linkStatus" role="status">'+notice+'</p>'+button('duel-back',state==='error'?'Back to courses':'Cancel')
+  const input='<label class="invite">Driver name<input id="driverName" maxlength="16" placeholder="Your name" autocomplete="nickname" value="'+htmlName(nickname)+'"></label>'
+  if(state!=='room')return title+input+(state==='wait'?garage():'')+'<p id="linkStatus" role="status">'+notice+'</p>'+(state==='error'&&retryInvite?button('duel-retry','Retry invite','primary'):'')+button('duel-back',state==='error'?'Back to courses':'Cancel')
   const count=roster.filter(r=>!r.bot).length
   return title+'<small>'+events[event].name+' · '+count+' / 6 players</small>'+
-   '<p>Share only with trusted friends. Direct connections can reveal IP addresses.</p>'+
+   input+garage()+'<p>Share only with trusted friends. Direct connections can reveal IP addresses.</p>'+
    '<div class="invite"><input id="token" readonly aria-label="Room link" value="'+code+'">'+button('duel-copy','Copy link','primary')+'</div>'+
    roster.map((r,i)=>row(i,r.bot?'Open · AI':r.id?'Pelago':'Cirrus')).join('')+
    (host?'<button id="duelStart" class="primary" data-act="duel-launch" '+(canStart()?'':'disabled')+'>Start race'+(count<6?' · '+(6-count)+' AI':'')+'</button>':'<p>Waiting for the host to start…</p>')+button('duel-back','Leave room')
@@ -271,7 +323,15 @@ export function duel({button,show,car,begin,exit,result,pace,preview,connect=dir
   return html+button('duel-back','Leave race')
  }
  function action(a){
+  if(/^duel-car[01]$/.test(a))return choose(+a.slice(-1))
+  if(/^duel-paint[0-9]+$/.test(a)){
+   const color=paints()[Number(a.slice(10))]
+   if(color!=null)return choose(car().id,color)
+   return
+  }
+  if(a==='duel-retry'&&retryInvite)return open(retryInvite)
   if(a.startsWith('duel-host')){
+   retryInvite=null
    const i=Number(a.slice(9));if(events[i])join(true,i,roomKey())
   }else if(a==='duel-copy'){
    const box=field('token'),copy=field('menu').querySelector('[data-act="duel-copy"]')
@@ -312,7 +372,7 @@ export function duel({button,show,car,begin,exit,result,pace,preview,connect=dir
    previous[a.seat].x=lane(a)
   }
  }
- return {open,action,panel,results,stop,
+ return {open,action,panel,results,stop,rename,nameFor,
   get ping(){return lag},
   pulse(){if(host)pulse(me);else send('pulse')},
   advance(b,dt,wet){
