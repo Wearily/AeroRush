@@ -174,10 +174,19 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  receiver.b.s=39;receiver.b.x=sender.b.x;receiver.b.v=55
  receiver.room.advance(receiver.b,1/120,.2)
  assert(remote.s-receiver.b.s>=4.5&&receiver.b.v<55)
+ const leaving=users.at(-1)
+ leaving.r.count=0
+ Object.assign(leaving.b,{active:'grip',pulsed:2.5,v:28})
+ leaving.room.transmit()
+ await flush()
  users.pop().room.stop()
  await flush()
  for(const p of users)assert.equal(p.r.ai.filter(a=>a.bot).length,1)
  const bot=host.r.ai.find(a=>a.bot)
+ assert.equal(bot.active,'grip')
+ assert.ok(bot.remaining>0&&bot.remaining<=6)
+ assert.ok(bot.pulsed>0&&bot.pulsed<=2.5&&bot.immunity>bot.pulsed)
+ assert.equal(bot.v,28)
  for(let i=0;i<80;i++)host.room.advance(host.b,1/120,.2)
  assert(bot.v>0)
  bot.s=120;host.b.s=114;host.b.x=bot.x;host.b.v=60

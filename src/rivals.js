@@ -22,7 +22,7 @@ const lines=[false,true].map(alt=>Float32Array.from({length:count},(_,i)=>{
  return pathCurve(s,alt&&offset(s)<0)
 }))
 const bend=(a,d)=>lines[+a.alt][Math.round(mod(a.s+d)*count/L)%count]
-function plan(a,pack,wet){
+function plan(a,pack,wet,onPulse){
  const [skill,brake,top]=drivers[a.index],s=a.s,u=mod(s)
  for(const [entry,end] of forks){
   if(u>entry-75&&u<entry)a.alt=(a.index+Math.floor(s/L)+(entry>1000?1:0))%3===0
@@ -136,12 +136,12 @@ function plan(a,pack,wet){
   const use=a.item==='wave'?pack.some(q=>q!==a&&!q.immunity&&q.active!=='shield'&&abs(delta(q.s,s))<65):
    a.item==='solar'?straight&&clear>50:a.item==='current'?!!leader||straight:
    a.item==='orchid'?!straight:a.item==='rush'?clear>80&&speed-a.v>5&&!blocked:a.item==='grip'?!straight:!!leader||behind<35||a.wait>2
-  if(use||a.wait>5)useItem(a,pack.filter(q=>q!==a))
+  if(use||a.wait>5)useItem(a,pack,onPulse)
  }
  if(!a.finished&&a.finishAt-s<38&&!blocked)speed=89
  a.speed=speed;a.target=aim;a.look=distance
  a.push=!a.finished&&!blocked&&!a.pad&&clear>35&&speed-a.v>3&&
-  (battle||a.boost>.32||a.s>a.sprint||a.pulsed>0||a.v<45)
+  (battle||a.boost>.32||a.s>a.sprint||a.v<45)
 }
 
 function steer(a,dt,wet){
@@ -152,15 +152,17 @@ function steer(a,dt,wet){
  const yaw=max(.4,min(1.62,(34+.27*a.v)*car.grip*(1-.15*wet)/max(1,a.v))*car.agility)
  const turn=clamp(error*max(2.6,2.2*a.v/a.look)/yaw,-1,1)
  const control=a.control??={}
- control.turn=turn;control.gas=a.v<a.speed;control.brake=a.v>a.speed+1.7;control.boost=a.push&&a.v>6
+ control.turn=turn;control.gas=a.v<a.speed;control.brake=a.v>a.speed+1.7
+ // Save turbo for recovery. Check every tick, including a hit between plans.
+ control.boost=a.push&&!a.pulsed&&a.v>6
  drive(a,control,wet,dt)
 }
 // Both solo rivals and room bots use the same tactical planner and controls.
-export function driveRival(a,e,pack,dt,wet){
+export function driveRival(a,e,pack,dt,wet,onPulse){
  a.planIn-=dt;a.passTime-=dt;a.defendTime-=dt;a.holdOff-=dt;a.finishAt=e.start+e.length;a.sprint=a.finishAt-185
  if(updateItems(a,null,dt))a.wait=0
  if(a.item)a.wait+=dt
- if(a.planIn<=0){plan(a,pack,wet);a.planIn=.075}
+ if(a.planIn<=0){plan(a,pack,wet,onPulse);a.planIn=.075}
  steer(a,dt,wet)
  if(a.s>=a.finishAt)a.finished=true
 }

@@ -27,13 +27,13 @@ for(const id of [0,1]){
  })
  test('neutral release restores traction without changing heading '+id,()=>{
   const car=init(id,0,0)
-  car.v=34
+  car.v=34;car.boost=0
   for(let i=0;i<36;i++)drive(car,{turn:1,hand:true,gas:true},.5)
   assert.ok(car.slide)
   const angle=car.bearing
   for(let i=0;i<96;i++)drive(car,{},.5)
   assert.ok(!car.slide&&Math.abs(car.slip)<.01)
   assert.ok(Math.abs(angle-car.bearing)<1e-9)
-  assert.ok(car.score>0)
+  assert.ok(car.boost>0&&car.driftGain>0)
  })
 }

@@ -1,7 +1,7 @@
 import {circuit} from './circuit.js'
 import {routeThumb,eventScene,worldPicker} from './previews.js'
 import {coast} from './finish.js'
-import {applyPulse,pickupField,pickups,powers} from './drops.js'
+import {applyPulse,inPulseRange,pulseHit,pulseImmunity,pickupField,pickups,powers} from './drops.js'
 import {roomKey,directory,pack,unpack} from './peer.js'
 import {world,worlds} from './worlds.js'
 import {events as baseEvents,init,L,pathHeading,clamp,wrap,ease,slipstream,lane,delta,collision} from './physics.js'
@@ -226,16 +226,38 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
   else send('again')
   report()
  }
- function pulse(seat){
-  if(times[seat]!=null||!match.at||match.count>0)return
-  const origin=cars[seat]
-  if(host)send('wave',{seat})
-  for(const a of cars)if(a.seat===me||host&&a.bot)applyPulse(origin,a)
+ // Resolve the range once at the host. Each driver owns its own shields,
+ // cooldowns and velocity, never the interpolated copy on another machine.
+ function pulse(seat,pose){
+  if(times[seat]!=null||now()<match.at)return
+  const source=cars[seat],last=source.sample||source
+  // The reliable activation can arrive before the latest motion packet.
+  const origin=pose&&Number.isFinite(pose.s)&&Number.isFinite(pose.x)&&
+   Math.abs(pose.s-last.s)<24&&Math.abs(pose.x)<=15&&pose.branch===last.branch&&
+   Math.abs(pose.x-last.x)<6?pose:source
+  let targets=0
+  for(const a of cars){
+   if(a===source||!inPulseRange(origin,a))continue
+   targets|=1<<a.seat
+   if(a.seat===me||a.bot)pulseHit(a)
+  }
+  send('wave',{seat,targets})
  }
  function replace(seat){
   roster[seat]={...roster[seat],bot:true}
   const a=cars[seat]
-  a.bot=true;a.sample=null;a.planIn=0;a.active=null;a.pulsed=0
+  if(a.bot)return
+  // Motion packets carry flags, so estimate remaining time from the first
+  // packet of each effect instead of erasing or restarting it on takeover.
+  if(host&&a.sample&&!a.finished){
+   const at=Math.max(a.sample.time,(now()-match.at)/1000)
+   a.v=a.sample.v
+   a.pulsed=a.sample.pulsed?Math.max(0,a.hitAt+powers.wave.duration-at):0
+   a.immunity=Math.max(0,(a.hitAt??-Infinity)+pulseImmunity-at)
+   a.remaining=a.sample.active?Math.max(0,a.activeUntil-at):0
+   a.active=a.remaining?a.sample.active:null
+  }
+  a.bot=true;a.sample=null;a.planIn=0
   a.bearing=pathHeading(a.s,a.branch)+a.h
   if(host)send('replace',{seat})
   report()
@@ -349,7 +371,7 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
    if(p.type==='claim')return claim(c,p)
    if(p.type==='finish')score(c.seat,p.time,p.pose)
    if(p.type==='again')again(c.seat)
-   if(p.type==='pulse')pulse(c.seat)
+   if(p.type==='pulse')pulse(c.seat,p.pose)
    return
   }
   if(c!==server)return
@@ -392,7 +414,11 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
   }
   if(!Number.isInteger(p.seat)||!cars[p.seat])return
   if(p.type==='score')score(p.seat,p.time,p.pose)
-  if(p.type==='wave')pulse(p.seat)
+  if(p.type==='wave'&&p.seat!==me){
+   if(Number.isInteger(p.targets)){
+    if(p.targets&(1<<me))pulseHit(cars[me])
+   }else applyPulse(cars[p.seat],cars[me]) // Older hosts send only the source seat.
+  }
   if(p.type==='replace'&&p.seat!==me)replace(p.seat)
  }
  function motion(c,data){
@@ -404,6 +430,10 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
    const sample=unpack(data,round,a.sample?.time??-1,offset)
    if(!sample||Math.abs(sample.time-time)>=5)return false
    const prev=a.sample,span=prev&&sample.time-prev.time
+   if(host){
+    if(sample.pulsed&&!prev?.pulsed)a.hitAt=sample.time
+    if(sample.active&&prev?.active!==sample.active)a.activeUntil=sample.time+powers[sample.active].duration
+   }
    if(prev&&prev.branch===sample.branch&&span>.004&&span<.25){
     // Road progress differs from wheel speed in bends and on forks.
     sample.rate=sample.v+clamp((sample.s-prev.s)/span-sample.v,-9,9)*.7
@@ -577,10 +607,8 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
    if(a.seat===me)continue
    if(a.finished){coast(a,dt);continue}
    if(host&&a.bot){
-    const before=a.active
     slipstream(a,cars,dt)
-    driveRival(a,match.e,cars,dt,wet)
-    if(a.active==='wave'&&before!=='wave')send('wave',{seat:a.seat})
+    driveRival(a,match.e,cars,dt,wet,pulse)
     if(a.finished)score(a.seat,time)
    }else follow(a,a.sample,time,dt)
   }
@@ -605,7 +633,11 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
   get choosing(){return choosing},
   get connecting(){return state==='wait'},
   get ping(){return lag},
-  pulse(){if(host)pulse(me);else send('pulse')},
+  pulse(){
+   if(host)return pulse(me)
+   const {s,x,branch}=cars[me]
+   send('pulse',{pose:{s,x,branch}})
+  },
   advance(b,dt,wet){
    const r=match
    if(!r)return false

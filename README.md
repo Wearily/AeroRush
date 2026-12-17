@@ -9,7 +9,7 @@ A Frutiger Aero arcade racer built with Three.js and original Blender models. Th
 Run `npm start` with Python 3 installed and open http://localhost:3000. The game directory is a standalone static website. Use HTTPS or localhost for WebGPU. A browser with hardware-accelerated WebGL 2 can run the fallback. A lost WebGPU device reloads the game in WebGL 2 for the remainder of that tab's session, clearing the current drive.
 
 - WASD or arrow keys steer, accelerate and brake. Hold brake at a stop for reverse.
-- Steer and hold Space above 12 m/s to initiate a slide. Release Space and briefly countersteer to catch the rear, then straighten to bank points. Shift boosts under throttle. The turbo meter glows lime as you drift and the percentage above the dial shows how much of the tank that slide has refilled.
+- Steer and hold Space above 12 m/s to initiate a slide. Release Space and briefly countersteer to catch the rear, then straighten as grip returns. Shift boosts under throttle. The turbo meter glows lime as you drift and the percentage above the dial shows how much of the tank that slide has refilled.
 - Draft behind a moving rival to gain speed and refill boost. Pull alongside as the slipstream bar fills. Side arrows turn orange when another car is very close.
 - On a standard gamepad, use the left stick for steering and the right and left triggers for throttle and brake. With Xbox labels, A boosts, B drifts, X uses an item, Y recovers and Start pauses.
 - Start on the right. Use the entire track to overtake. At the two Aqua Vista forks, steer left onto the longer lime route with boost pads. Follow the white line on the map for the main racing line. Lime marks the alternatives.
@@ -60,9 +60,9 @@ Purple dots on the chart mark pickup rows. Drive through a question mark to rece
 | Bubble Shield | Deflects rivals and reduces barrier penalties for 7 seconds |
 | Leaf Grip | Increases cornering grip and braking for 6 seconds |
 | Solar Cell | Refills nitro immediately and lets you boost without spending it for 3.5 seconds |
-| Orchid Drift | Doubles drift points, increases boost recharge during slides and reduces drift drag for 6 seconds |
+| Orchid Drift | Increases boost recharge during slides and reduces drift drag for 6 seconds |
 | Sky Current | Reduces aerodynamic drag and extends the slipstream to 83 m for 5 seconds |
-| Reef Pulse | Cuts nearby drivers’ speed by 35%, adds drag for 2.5 seconds, and restores 45% of a boost tank |
+| Reef Pulse | Cuts nearby drivers’ speed by 35%, adds drag for 2.5 seconds, and restores 45% of a boost tank. Purple tags mark affected rivals |
 
 ## Build
 

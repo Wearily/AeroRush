@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 globalThis.location={search:'?world='+process.argv[2]}
 let seed=1531
 Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
-const {init,step,L,position,grade,curvature,advanceRace,resetRace,events,limit}=await import('../src/motion.js')
+const {init,step,L,position,grade,curvature,advanceRace,resetRace,events,limit,offset}=await import('../src/motion.js')
 const {zones}=await import('../src/drops.js')
 const {world}=await import('../src/worlds.js')
 assert.equal(world.id,process.argv[2])
@@ -22,7 +22,12 @@ for(const e of events){
   advanceRace(r,b,step,.48)
   if(i%12===0){
    for(const a of r.ai){
-    assert.ok(Number.isFinite(a.bearing)&&Number.isFinite(a.v)&&Math.abs(a.x)<=limit+.001)
+    assert.ok(Number.isFinite(a.bearing)&&Number.isFinite(a.v))
+    // Until the divider begins, the inner edge extends to the midpoint
+    // between the two centerlines. The outside rail never moves.
+    const split=offset(a.s),inward=a.branch?a.x:-a.x
+    const inside=split>=-20.8?Math.max(limit,-split/2):limit
+    assert.ok(inward>=-limit-.001&&inward<=inside+.001)
     if(a.active)active.add(a.index)
    }
    const next=[...r.ai].sort((a,b)=>a.s-b.s).map(a=>a.index)

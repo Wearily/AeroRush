@@ -33,13 +33,13 @@ test('results drive only after the finish and keep the recorded outcome',()=>{
  for(const e of events){
   const r=resetRace(e),s=e.start+e.length,b=init(0,s)
   b.branch=offset(s)<0;b.bearing=pathHeading(s,b.branch)
-  b.v=54;b.score=35;b.chain=14.4;r.rank=2;r.elapsed=90
+  b.v=54;r.rank=2;r.elapsed=90
   rollOut(r,b,step)
   assert.equal(b.s,s)
   r.finished=true;beginFinish(r,b)
   const start=r.ai[0].s
   for(let i=0;i<60*120;i++)rollOut(r,b,step)
-  assert.deepEqual(r.result,{rank:2,elapsed:90,score:49})
+  assert.deepEqual(r.result,{rank:2,elapsed:90})
   assert.equal(r.elapsed,90)
   assert.ok(r.ai[0].s>start&&b.s>s+1000&&b.spin>1000&&Number.isFinite(b.bearing))
  }

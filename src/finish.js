@@ -3,8 +3,7 @@ import {position,curvature,suspension,offset,pathHeading,lane,delta,wrap,ease,cl
 // Result values are committed once. The moving cars are independent of race timing.
 export function beginFinish(r,b){
  if(r.result)return
- b.score+=Math.floor(b.chain);b.chain=0
- r.result=Object.freeze({rank:r.rank,elapsed:r.elapsed,score:b.score})
+ r.result=Object.freeze({rank:r.rank,elapsed:r.elapsed})
  r.reel=0
  b.item=b.active=null;b.spark=b.pulsed=0
  if(!r.net)for(const a of r.ai){

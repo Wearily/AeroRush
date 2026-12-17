@@ -18,7 +18,7 @@ import {vec2,screenUV,positionLocal,uniform,reflect,normalWorld,positionWorld,ca
 import {woven} from './art.js'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 import {V,rand,pick,flat,pbr,texture,mesh,group,oval,rod,box,face,halo,bloom,stamp,glowMap} from './art.js'
-import {sin,cos,PI,TAU,L,offset,pathHeading,lane,forks,abs,min,max,hypot,depth,mod,delta,position,roadAngles,clamp,atan2,curvature,step,init,cars,events,resetRace,advanceRace,drive,collision,wrap,ease} from './motion.js'
+import {sin,cos,PI,TAU,L,offset,pathHeading,lane,forks,abs,min,max,hypot,depth,mod,delta,position,roadAngles,clamp,atan2,curvature,step,init,cars,events,resetRace,advanceRace,drive,pulseDrag,collision,wrap,ease} from './motion.js'
 import {scape} from './scape.js'
 const $=id=>document.getElementById(id)
 const arrival=new URL(location.href),invite=invitation(arrival.hash)
@@ -318,7 +318,8 @@ function tick(dt){
    openMenu('finish');return}
  }else for(let a of pacers){
   if(started){
-   a.v=ease(a.v,a.pulsed?15:clamp(body.v+2,29,52),1.5,dt)
+   const target=ease(a.v,clamp(body.v+2,29,52),1.5,dt)
+   a.v=a.pulsed?min(target,a.v+12*dt)-pulseDrag(a)*dt:target
    a.s+=a.v*dt;a.spin+=a.v*dt/.354
   }
   collision(body,a)
@@ -584,7 +585,7 @@ function openMenu(name){
   html+=selection.races.map(([name,start,length],i)=>button('start'+i,routeThumb(selection,start,length)+name+'<span>'+(length>=1?length+(length===1?' lap':' laps'):'Sprint')+'</span>',i===0?'courseEvent primary':'courseEvent')).join('')
   html+=button('explore','Free drive <span>›</span>')+button('go','Back')
  }else if(name==='finish'){
-  html+='<h1>'+['','Victory!','Second','Third','Fourth','Fifth','Sixth'][race.result.rank]+'</h1><p>'+race.e.name+'　 ·　 '+clock(race.result.elapsed)+'<br>Drift score　'+race.result.score+'</p>'
+  html+='<h1>'+['','Victory!','Second','Third','Fourth','Fifth','Sixth'][race.result.rank]+'</h1><p>'+race.e.name+'　 ·　 '+clock(race.result.elapsed)+'</p>'
   if(race.award){
    const {stars,earned,improved,saved}=race.award,i=race.level,more=i+1<levels.length
    html+='<div class="prize">'+starRow(stars)+'<div>Level '+(i+1)+'　·　'+progress.total()+' / 45 ★</div>'+
@@ -617,7 +618,8 @@ function recover(){
  let old=body
  reset(0,body.s)
  body.item=old.item;body.active=old.active;body.remaining=old.remaining;body.lastDrop=old.lastDrop;body.pickups=old.pickups
- body.branch=old.branch;body.bearing=chase=pathHeading(body.s,body.branch);body.score=old.score;body.boost=old.boost
+ body.pulsed=old.pulsed;body.immunity=old.immunity
+ body.branch=old.branch;body.bearing=chase=pathHeading(body.s,body.branch);body.boost=old.boost
 }
 function startEvent(index,level){
  cam.fov=54
@@ -826,7 +828,7 @@ function hud(){
  const draft=$('draft')
  hide(draft,!race||body.draft<.14)
  if(!draft.hidden)draft.style.setProperty('--charge',Math.round(body.draft*100)+'%')
- let notice=body.chain>3?'Drift　+'+Math.floor(body.chain):radio.nowPlaying()
+ let notice=radio.nowPlaying()
  if(Math.abs(body.h)>1.77&&body.v>2)notice='Wrong way　·　R to recover'
  else if(body.pulsed>0)notice='Reef Pulse  ·  '+body.pulsed.toFixed(1)+' s'
  else if(body.pad>0)notice='Aero boost'
@@ -847,23 +849,27 @@ function driverTags(){
  const c=$('film').getContext('2d'),w=innerWidth,h=innerHeight
  c.save();c.font='italic bold 13px Arial';c.textAlign='center';c.textBaseline='middle'
  tags.length=0
- for(const [model,i] of onlineDrivers){
-  const a=race.ai[i]
-  if(a.bot||!model.car.visible)continue
+ for(let i=0;i<trafficModels.length;i++){
+  const model=trafficModels[i]
+  if(!model.car.visible)continue
+  const a=race.ai[race.net?onlineDrivers.get(model):i]
+  const human=race.net&&!a.bot
+  if(!human&&!a.pulsed)continue
   tagPoint.copy(model.car.position);tagPoint.y+=2.25+a.lift
   tagPoint.applyMatrix4(cam.matrixWorldInverse)
   const distance=-tagPoint.z
   if(distance<1||distance>95)continue
   tagPoint.applyMatrix4(cam.projectionMatrix)
   if(abs(tagPoint.x)>1||abs(tagPoint.y)>1)continue
-  const text=online.nameFor(a.seat),r=min(80,Math.ceil(c.measureText(text).width/2)+13)
+  const text=human?(a.pulsed?'↓ ':'')+online.nameFor(a.seat):'↓ Pulse',r=min(80,Math.ceil(c.measureText(text).width/2)+13)
   const x=Math.round((tagPoint.x+1)*w/2)
   let y=Math.round((1-tagPoint.y)*h/2)-12
   while(tags.some(q=>abs(q.x-x)<q.r+r+3&&abs(q.y-y)<26))y-=26
   tags.push({x,y,r})
   c.globalAlpha=clamp((95-distance)/30,0,1)
   const fill=c.createLinearGradient(0,y-11,0,y+11)
-  fill.addColorStop(0,'#69e4ff');fill.addColorStop(.48,'#087eb4');fill.addColorStop(.52,'#004877');fill.addColorStop(1,'#009bc4')
+  fill.addColorStop(0,a.pulsed?'#efc4ff':'#69e4ff');fill.addColorStop(.48,a.pulsed?'#9447ee':'#087eb4')
+  fill.addColorStop(.52,a.pulsed?'#4e169d':'#004877');fill.addColorStop(1,a.pulsed?'#bc55fc':'#009bc4')
   c.fillStyle=fill;c.strokeStyle='#deffff';c.lineWidth=1.4
   c.beginPath();c.roundRect(x-r,y-11,2*r,22,11);c.fill();c.stroke()
   c.fillStyle='white';c.fillText(text,x,y+1,2*r-14)
@@ -992,7 +998,7 @@ function frame(now){
   for(let rem=dt;rem>0&&(!mode||mode==='duelPause');rem-=step)tick(min(rem,step))
   if(race?.net)online.transmit()
   atmosphere(dt);render(dt)
-  if(!mode&&race?.net)driverTags()
+  if(!mode&&race&&(race.net||race.ai.some(a=>a.pulsed)))driverTags()
   if(!mode)hud()
   if(!mode||mode==='finish')radio.update(body,input,race?race.ai:pacers,wet,mode==='finish')
   if(!$('loader').hidden)$('loader').hidden=true

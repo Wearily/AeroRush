@@ -90,7 +90,7 @@ export function route(b,prev){
  if(offset(b.s)===0)b.branch=false
 }
 export function init(id=0,s=0,x=3.6){
- return {s,x,tow:0,draft:0,travel:0,springSpeed:0,lift:0,rise:0,roadSpeed:null,bodyPitch:null,bodyBank:null,cameraPitch:null,cameraBank:null,bearing:heading(s),branch:false,pad:0,h:0,id,v:0,yaw:0,lat:0,steer:0,angle:0,drift:0,slip:0,rpm:920,gear:1,spin:0,pitch:0,roll:0,dive:0,lean:0,shock:0,boost:1,nitro:false,slide:false,driftGain:0,driftAge:1,driftCharging:false,score:0,chain:0,still:0,impact:0,braking:false}
+ return {s,x,tow:0,draft:0,travel:0,springSpeed:0,lift:0,rise:0,roadSpeed:null,bodyPitch:null,bodyBank:null,cameraPitch:null,cameraBank:null,bearing:heading(s),branch:false,pad:0,h:0,id,v:0,yaw:0,lat:0,steer:0,angle:0,drift:0,slip:0,rpm:920,gear:1,spin:0,pitch:0,roll:0,dive:0,lean:0,shock:0,boost:1,nitro:false,slide:false,driftGain:0,driftAge:1,driftCharging:false,impact:0,braking:false}
 }
 export const limit=8.85
 // Integrate in world space. The track coordinates only locate pavement, rails and lap progress.
@@ -202,6 +202,11 @@ export function suspension(b,dt){
  b.cameraPitch=ease(b.cameraPitch??pitch,pitch,5.5,dt)
  b.cameraBank=ease(b.cameraBank??roll,roll,4,dt)
 }
+export function tickPulse(b,dt){
+ if(b.pulsed)b.pulsed=max(0,b.pulsed-dt)
+ if(b.immunity)b.immunity=max(0,b.immunity-dt)
+}
+export const pulseDrag=b=>b.pulsed>0&&b.v>32?12:0
 export function drive(b,c,wet,dt=step){
  const car=cars[b.id],speed=abs(b.v),turn=clamp(c.turn||0,-1,1),dir=Math.sign(b.v)
  b.steer=turn?ease(b.steer,turn,b.steer*turn<0?24:13-speed*.052,dt):0
@@ -234,10 +239,8 @@ export function drive(b,c,wet,dt=step){
  const power=car.drive*(1+.14*Math.exp(-speed/13))*(1-.045*clamp((speed-40)/35,0,1))
  const thrust=c.brake?(braking?-29*b.pressure*(leaf?1.18:1-wet*.09):b.reverseHold>.22?-8*Number(c.brake):0):c.gas?(dir<0?23:power)*Number(c.gas):0
  const turbo=b.active==='rush'&&!c.brake
- if(b.pulsed)b.pulsed=max(0,b.pulsed-dt)
- if(b.immunity)b.immunity=max(0,b.immunity-dt)
- const pulseDrag=b.pulsed>0&&speed>32&&dir>0?12:0
- const accel=thrust*contact-pulseDrag+(c.gas&&!c.brake&&!hand?(current?11:5.4)*b.draft:0)+(b.nitro&&!c.brake?13:0)+(b.pad?23:0)+(turbo?21:0)-(hand?(13-6*b.drift)*contact:0)
+ tickPulse(b,dt)
+ const accel=thrust*contact-pulseDrag(b)+(c.gas&&!c.brake&&!hand?(current?11:5.4)*b.draft:0)+(b.nitro&&!c.brake?13:0)+(b.pad?23:0)+(turbo?21:0)-(hand?(13-6*b.drift)*contact:0)
  const friction=.79+speed*.021+speed**2*car.drag*(1-.36*b.draft)*(current?.80:1)+abs(b.slip)*(orchid?3:9)
  const road=roadAngles(b.s,lane(b),b.bearing)
  let next=b.v+dt*(accel-Math.sin(road.pitch)*9.81*min(speed/6,1))
@@ -285,8 +288,6 @@ export function drive(b,c,wet,dt=step){
  suspension(b,dt)
  const load=b.yaw*b.v
  b.braking=c.brake||hand
- if(b.slide&&!b.rail){b.chain+=speed*dt*abs(b.slip)*(orchid?30:15);b.still=0}
- else if((b.still+=dt)>.52){b.score+=Math.floor(b.chain);b.chain=0}
  let limits=[0,16,25,36,48,62,89]
  if(speed>limits[b.gear]&&b.gear<6)b.gear++
  if(speed<limits[b.gear-1]*.84&&b.gear>1)b.gear--

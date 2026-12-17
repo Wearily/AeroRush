@@ -97,11 +97,11 @@ test('Solar Cell fills the tank and only charges nitro after expiry',()=>{
  assert(b.boost<1)
 })
 
-test('Orchid Drift doubles scoring and charges boost faster while sliding',()=>{
+test('Orchid Drift reduces drag and charges boost faster while sliding',()=>{
  const b={...init(),v:44,slip:.31,slide:true,boost:0},normal={...b}
  b.item='orchid';useItem(b,[])
  for(const d of [b,normal])drive(d,{gas:1,hand:true,turn:1},0)
- assert(b.chain>=normal.chain*2&&normal.chain>0)
+ assert(b.v>normal.v)
  assert(b.boost>normal.boost)
 })
 

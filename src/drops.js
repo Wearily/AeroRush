@@ -1,12 +1,12 @@
 import {vista} from './worlds.js'
-import {delta,lane,offset,L} from './physics.js'
+import {delta,lane,offset,L,tickPulse} from './physics.js'
 
 export const powers={
  rush:{name:'Vista Rush',hint:'Turbo burst',duration:2.4,color:'#ff8b08'},
  shield:{name:'Bubble Shield',hint:'Soften impacts',duration:7,color:'#009fff'},
  grip:{name:'Leaf Grip',hint:'Extra traction',duration:6,color:'#75cf00'},
  solar:{name:'Solar Cell',hint:'Refill + free nitro',duration:3.5,color:'#ffd524'},
- orchid:{name:'Orchid Drift',hint:'Double drift points',duration:6,color:'#ff54c5'},
+ orchid:{name:'Orchid Drift',hint:'Faster drift recharge',duration:6,color:'#ff54c5'},
  current:{name:'Sky Current',hint:'Stronger drafting',duration:5,color:'#48fff3'},
  wave:{name:'Reef Pulse',hint:'Slow nearby cars',duration:2.5,color:'#ab4aff'}
 }
@@ -57,18 +57,24 @@ export function collect(b,random=Math.random){
   }
  }
 }
-export function applyPulse(origin,a){
- if(a===origin||a.finished||a.immunity||a.active==='shield')return
- if(Math.abs(delta(a.s,origin.s))<75&&Math.abs(lane(a)-lane(origin))<26){
-  a.v*=.65;a.pulsed=powers.wave.duration;a.immunity=6
- }
+export function inPulseRange(origin,a){
+ return a!==origin&&!a.finished&&Math.abs(delta(a.s,origin.s))<75&&Math.abs(lane(a)-lane(origin))<26
 }
-export function useItem(b,others){
+export const pulseImmunity=6
+export function pulseHit(a){
+ if(a.finished||a.immunity||a.active==='shield')return
+ a.v*=.65;a.pulsed=powers.wave.duration;a.immunity=pulseImmunity
+}
+export function applyPulse(origin,a){
+ if(inPulseRange(origin,a))pulseHit(a)
+}
+export function useItem(b,others,onPulse){
  if(!b.item||b.active)return false
  b.active=b.item;b.item=null;b.remaining=powers[b.active].duration
  if(b.active==='solar')b.boost=1
  if(b.active==='wave'){
-  for(const a of others)applyPulse(b,a)
+  if(onPulse)onPulse(b.seat)
+  else for(const a of others)applyPulse(b,a)
   b.boost=Math.min(1,b.boost+.45)
  }
  return true
@@ -80,9 +86,7 @@ export function updateItems(b,others,dt){
   b.remaining=Math.max(0,b.remaining-dt)
   if(!b.remaining)b.active=null
  }
- if(others)for(const a of others){
-  if(a.pulsed)a.pulsed=Math.max(0,a.pulsed-dt)
-  if(a.immunity)a.immunity=Math.max(0,a.immunity-dt)
- }
+ // Only free-drive traffic skips drive(), which advances the race timers.
+ if(others)for(const a of others)tickPulse(a,dt)
  return collect(b)
 }

@@ -19,12 +19,12 @@ for(let id of [0,1])test('acceleration, boost, braking, reverse '+id,()=>{
  run(b,360,{brake:true})
  assert.ok(b.v<0&&b.v>=-15)
 })
-test('drift, countersteer, release, score',()=>{
- let b=init();b.v=32
+test('drift, countersteer, release and turbo recharge',()=>{
+ let b=init();b.v=32;b.boost=0
  run(b,60,{turn:-1,hand:true,gas:true},.8)
- assert.ok(b.chain>0&&b.slide&&b.angle>0&&b.x<3.6&&b.bearing<-.4)
+ assert.ok(b.driftGain>0&&b.slide&&b.angle>0&&b.x<3.6&&b.bearing<-.4)
  run(b,180,{brake:true})
- assert.ok(b.score>0&&Math.abs(b.slip)<.001)
+ assert.ok(b.boost>0&&Math.abs(b.slip)<.001)
 })
 test('impact response and barrier containment',()=>{
  let b=init(),a=init();b.v=30;a.s+=3
