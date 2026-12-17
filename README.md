@@ -57,7 +57,7 @@ Purple dots on the chart mark pickup rows. Drive through a question mark to rece
 | Pickup | Effect |
 | --- | --- |
 | Vista Rush | 2.4 seconds of extra acceleration |
-| Bubble Shield | Deflects rivals and reduces barrier penalties for 7 seconds |
+| Bubble Shield | Blocks Reef Pulse, clears lingering pulse drag, deflects rivals and softens barrier impacts for 7 seconds |
 | Leaf Grip | Increases cornering grip and braking for 6 seconds |
 | Solar Cell | Refills nitro immediately and lets you boost without spending it for 3.5 seconds |
 | Orchid Drift | Increases boost recharge during slides and reduces drift drag for 6 seconds |

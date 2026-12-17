@@ -10,7 +10,7 @@ import {raceway} from './raceway.js'
 import {world,worlds,vista as island,dusk,polar} from './worlds.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {powers,useItem,updateItems,pickupField} from './drops.js'
-import {orbs} from './orbs.js'
+import {orbs,vehicleEffects} from './orbs.js'
 import {beginFinish,rollOut,filmFinish} from './finish.js'
 import {drawChart} from './atlas.js'
 import * as T from 'three/webgpu'
@@ -187,6 +187,7 @@ function trafficWheel(){
 const rim=trafficWheel(),tyreMaterial=new T.MeshLambertMaterial({vertexColors:true})
 function trafficPose(model,a){
  align(model.car,a)
+ model.effects(t,a,!mode)
  for(const wheel of model.wheels){
   wheel.rotation.set(-a.spin,wheel.position.z<0?-a.angle:0,0,'YXZ')
   wheel.position.y=.355+a.lift
@@ -207,6 +208,7 @@ function trafficPose(model,a){
     c.fillRect(x,y,1+Math.random()*6,Math.random()*14)
    }
   })
+const effectsFor=vehicleEffects()
 function makeCar(id,color,full=false){
  let car=group(scene),shell=stamp(car,(full?motors:trafficData).getObjectByName((id?'Pelago':'Cirrus')+(full?'':'Lite')),[0,0,0])
  let paint=new T.MeshPhysicalNodeMaterial({color,metalness:.56,roughness:.143,clearcoat:1,clearcoatRoughness:.052,side:T.DoubleSide})
@@ -248,7 +250,7 @@ function makeCar(id,color,full=false){
  }
  const stops=[]
  for(let s of [-1,1])stops.push(halo(shell,bloom(0xff1706,.55),s*.67,.727,(id?2.285:2.188)+.169,.84,.494))
- return {car,shell,wheels,paint,stops,streaks,id,proxy}
+ return {car,shell,wheels,paint,stops,streaks,id,proxy,effects:effectsFor(car)}
 }
 function align(o,b){
  let p=position(b.s,lane(b));p.h=b===body?b.bearing:pathHeading(b.s,b.branch)+b.h
@@ -356,6 +358,7 @@ function modelSync(){
  for(let m of vehicles)m.car.visible=m===player
  const {car,shell,wheels,stops}=player
  let p=align(car,podium.visible?bay:body)
+ player.effects(t,body,!mode)
  const lift=podium.visible?0:body.lift
  shell.position.y=podium.visible?0:lift+body.travel
  shell.rotation.set(podium.visible?0:body.pitch+(body.bodyPitch??p.pitch)-p.pitch,0,podium.visible?0:body.roll+(body.bodyBank??p.bank)-p.bank)
@@ -618,7 +621,7 @@ function recover(){
  let old=body
  reset(0,body.s)
  body.item=old.item;body.active=old.active;body.remaining=old.remaining;body.lastDrop=old.lastDrop;body.pickups=old.pickups
- body.pulsed=old.pulsed;body.immunity=old.immunity
+ body.pulsed=old.pulsed;body.immunity=old.immunity;body.shieldFlash=old.shieldFlash
  body.branch=old.branch;body.bearing=chase=pathHeading(body.s,body.branch);body.boost=old.boost
 }
 function startEvent(index,level){
@@ -800,7 +803,7 @@ function hud(){
    slot.dataset.kind=kind;slot.style.setProperty('--glow',data.color)
    slot.firstElementChild.textContent=data.name
   }
-  label(slot.lastElementChild,body.active?body.remaining.toFixed(1)+' s':'E / Tap · '+data.hint)
+  label(slot.lastElementChild,body.shieldFlash?'Pulse blocked!':body.active?body.remaining.toFixed(1)+' s':'E / Tap · '+data.hint)
  }
  hide(place,!race);hide($('stats'),!race)
  if(race&&place.dataset.rank!==String(race.rank)){
@@ -854,23 +857,28 @@ function driverTags(){
   if(!model.car.visible)continue
   const a=race.ai[race.net?onlineDrivers.get(model):i]
   const human=race.net&&!a.bot
-  if(!human&&!a.pulsed)continue
+  if(!human&&!a.pulsed&&!a.active)continue
   tagPoint.copy(model.car.position);tagPoint.y+=2.25+a.lift
   tagPoint.applyMatrix4(cam.matrixWorldInverse)
   const distance=-tagPoint.z
   if(distance<1||distance>95)continue
   tagPoint.applyMatrix4(cam.projectionMatrix)
   if(abs(tagPoint.x)>1||abs(tagPoint.y)>1)continue
-  const text=human?(a.pulsed?'↓ ':'')+online.nameFor(a.seat):'↓ Pulse',r=min(80,Math.ceil(c.measureText(text).width/2)+13)
-  const x=Math.round((tagPoint.x+1)*w/2)
+  const effect=a.shieldFlash?'Blocked!':a.pulsed?'↓ Pulse':powers[a.active]?.name
+  const text=human?online.nameFor(a.seat)+(effect?' · '+effect:''):effect
+  const r=min(effect&&human?114:80,Math.ceil(c.measureText(text).width/2)+13)
+  const x=clamp(Math.round((tagPoint.x+1)*w/2),r+2,w-r-2)
   let y=Math.round((1-tagPoint.y)*h/2)-12
   while(tags.some(q=>abs(q.x-x)<q.r+r+3&&abs(q.y-y)<26))y-=26
+  // Keep distant labels from stacking into the lap counter on narrow screens.
+  if(w<=1040&&Math.abs(x-w/2)<r+100&&y<h*.18+43&&y>h*.14-14)y=h*.14-16
+  if(y<13||tags.some(q=>abs(q.x-x)<q.r+r+3&&abs(q.y-y)<26))continue
   tags.push({x,y,r})
   c.globalAlpha=clamp((95-distance)/30,0,1)
   const fill=c.createLinearGradient(0,y-11,0,y+11)
   fill.addColorStop(0,a.pulsed?'#efc4ff':'#69e4ff');fill.addColorStop(.48,a.pulsed?'#9447ee':'#087eb4')
   fill.addColorStop(.52,a.pulsed?'#4e169d':'#004877');fill.addColorStop(1,a.pulsed?'#bc55fc':'#009bc4')
-  c.fillStyle=fill;c.strokeStyle='#deffff';c.lineWidth=1.4
+  c.fillStyle=fill;c.strokeStyle=effect?(a.pulsed?'#edcfff':powers[a.active]?.color||'#deffff'):'#deffff';c.lineWidth=effect?2.3:1.4
   c.beginPath();c.roundRect(x-r,y-11,2*r,22,11);c.fill();c.stroke()
   c.fillStyle='white';c.fillText(text,x,y+1,2*r-14)
  }
@@ -998,7 +1006,7 @@ function frame(now){
   for(let rem=dt;rem>0&&(!mode||mode==='duelPause');rem-=step)tick(min(rem,step))
   if(race?.net)online.transmit()
   atmosphere(dt);render(dt)
-  if(!mode&&race&&(race.net||race.ai.some(a=>a.pulsed)))driverTags()
+  if(!mode&&race&&(race.net||race.ai.some(a=>a.pulsed||a.active)))driverTags()
   if(!mode)hud()
   if(!mode||mode==='finish')radio.update(body,input,race?race.ai:pacers,wet,mode==='finish')
   if(!$('loader').hidden)$('loader').hidden=true

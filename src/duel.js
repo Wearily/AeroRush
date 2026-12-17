@@ -76,7 +76,7 @@ export function follow(car,sample,elapsed,dt){
  car.x=snap?sample.x:car.x+dx+clamp((x-car.x-dx)*mix,-12*dt,12*dt)
  car.h+=wrap(sample.h-car.h)*(snap?1:1-Math.exp(-24*dt))
  for(const key of ['angle','roll','pitch','lift','travel'])car[key]=ease(car[key],sample[key],30,dt)
- for(const key of ['branch','v','lat','impact','rpm','braking','active','pulsed','nitro'])car[key]=sample[key]
+ for(const key of ['branch','v','lat','impact','rpm','braking','active','pulsed','shieldFlash','nitro'])car[key]=sample[key]
  car.spin=sample.spin+sample.v*ahead/.354
 }
 
@@ -209,7 +209,7 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
    a.h=wrap(pose.h);a.branch=!!pose.branch
   }
   times[seat]=time;a.finished=true
-  a.active=null;a.braking=a.nitro=false;a.pulsed=0
+  a.active=null;a.braking=a.nitro=false;a.pulsed=a.shieldFlash=0
   const crossing={time,pose:{x:a.x,v:a.v,h:a.h,branch:a.branch}}
   if(host)send('score',{seat,...crossing})
   else if(seat===me)send('finish',crossing)

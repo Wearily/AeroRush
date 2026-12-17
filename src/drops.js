@@ -3,7 +3,7 @@ import {delta,lane,offset,L,tickPulse} from './physics.js'
 
 export const powers={
  rush:{name:'Vista Rush',hint:'Turbo burst',duration:2.4,color:'#ff8b08'},
- shield:{name:'Bubble Shield',hint:'Soften impacts',duration:7,color:'#009fff'},
+ shield:{name:'Bubble Shield',hint:'Block Pulse + impacts',duration:7,color:'#009fff'},
  grip:{name:'Leaf Grip',hint:'Extra traction',duration:6,color:'#75cf00'},
  solar:{name:'Solar Cell',hint:'Refill + free nitro',duration:3.5,color:'#ffd524'},
  orchid:{name:'Orchid Drift',hint:'Faster drift recharge',duration:6,color:'#ff54c5'},
@@ -62,7 +62,9 @@ export function inPulseRange(origin,a){
 }
 export const pulseImmunity=6
 export function pulseHit(a){
- if(a.finished||a.immunity||a.active==='shield')return
+ if(a.finished)return
+ if(a.active==='shield'){a.shieldFlash=.65;return}
+ if(a.immunity)return
  a.v*=.65;a.pulsed=powers.wave.duration;a.immunity=pulseImmunity
 }
 export function applyPulse(origin,a){
@@ -71,6 +73,10 @@ export function applyPulse(origin,a){
 export function useItem(b,others,onPulse){
  if(!b.item||b.active)return false
  b.active=b.item;b.item=null;b.remaining=powers[b.active].duration
+ if(b.active==='shield'){
+  if(b.pulsed)b.shieldFlash=.65
+  b.pulsed=0
+ }
  if(b.active==='solar')b.boost=1
  if(b.active==='wave'){
   if(onPulse)onPulse(b.seat)
@@ -82,9 +88,10 @@ export function useItem(b,others,onPulse){
 export function updateItems(b,others,dt){
  if(b.lastDrop!=null&&Math.abs(delta(b.lastDrop,b.s))>30)b.lastDrop=null
  b.spark=Math.max(0,(b.spark||0)-dt)
+ if(b.shieldFlash)b.shieldFlash=Math.max(0,b.shieldFlash-dt)
  if(b.active){
   b.remaining=Math.max(0,b.remaining-dt)
-  if(!b.remaining)b.active=null
+  if(!b.remaining){b.active=null;b.shieldFlash=0}
  }
  // Only free-drive traffic skips drive(), which advances the race timers.
  if(others)for(const a of others)tickPulse(a,dt)

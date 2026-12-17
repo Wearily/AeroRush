@@ -41,14 +41,6 @@ export function orbs(scene){
   })
   return {s,row,items}
  })
- const aura=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false})
- const rim=normalWorld.dot(cameraPosition.sub(positionWorld).normalize()).abs().oneMinus()
- aura.colorNode=vec3(.09,.75,1).add(rim.pow(4))
- aura.opacityNode=rim.pow(2.6).mul(.93).add(.045)
- const bubble=mesh(scene,new T.SphereGeometry(1,36,20),aura)
- bubble.scale.set(1.85,1.51,2.86)
- const trails=[-1,1].map(()=>mesh(scene,new T.CylinderGeometry(.025,.125,1,7),flat(0xffffff,{transparent:true,opacity:.83})))
- const pulse=mesh(scene,new T.TorusGeometry(1,.026,6,72),flat(0xe79aff,{transparent:true}))
  const pop=Array.from({length:13},()=>mesh(scene,new T.SphereGeometry(.062,8,6),pearl))
  return (t,b,car,show)=>{
   for(let {s,row,items} of rows){
@@ -60,24 +52,6 @@ export function orbs(scene){
     ring.rotation.set(.45*sin(t+x),.46*cos(t+x),t*2+x)
    }
   }
-  bubble.visible=show&&b.active==='shield'
-  if(bubble.visible){bubble.position.copy(car.position);bubble.position.y+=.66+b.lift;bubble.quaternion.copy(car.quaternion)}
-  pulse.visible=show&&b.active==='wave'
-  if(pulse.visible){
-   const f=((powers.wave.duration-b.remaining)*1.45)%1
-   pulse.position.copy(car.position);pulse.position.y+=.49
-   pulse.quaternion.copy(car.quaternion);pulse.rotateX(PI/2)
-   pulse.scale.setScalar(1+f*22);pulse.material.opacity=1-f
-  }
-  trails.forEach((o,i)=>{
-   o.visible=show&&!!b.active&&b.active!=='wave'&&b.active!=='shield'
-   if(!o.visible)return
-   o.material.color.set(powers[b.active].color)
-   o.quaternion.copy(car.quaternion);o.position.copy(car.position)
-   const length=(b.active==='rush'?3.4:1.65)+sin(t*29)*.4
-   o.translateX((i?1:-1)*.84);o.translateY(.24+b.lift);o.translateZ(1.97+length*.5)
-   o.rotateX(-PI/2);o.scale.y=length
-  })
   pop.forEach((o,i)=>{
    o.visible=show&&b.spark>0
    if(!o.visible)return
@@ -85,5 +59,62 @@ export function orbs(scene){
    o.position.copy(car.position);o.position.x+=cos(i*2.4)*(1+2*f);o.position.z+=sin(i*2.4)*(2+f)
    o.position.y+=.33+f*(2+i%3);o.scale.setScalar(2*(1-f))
   })
+ }
+}
+
+// The same lightweight effect rig follows every car, including extra online
+// models. Share all geometry and the bubble shader across the grid.
+export function vehicleEffects(){
+ const shell=new T.SphereGeometry(1,40,24)
+ const ring=new T.TorusGeometry(1,.026,6,72)
+ const jet=new T.CylinderGeometry(.025,.125,1,7)
+ const aura=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false})
+ const rim=normalWorld.dot(cameraPosition.sub(positionWorld).normalize()).abs().oneMinus()
+ const glint=normalWorld.dot(vec3(-.45,.81,.37)).max(0).pow(52)
+ const edge=rim.pow(2.2)
+ aura.colorNode=vec3(.018,.56,1).add(edge.mul(vec3(.88,.8,.45))).add(glint)
+ aura.opacityNode=edge.mul(.94).add(.09).add(glint.mul(.64)).min(1)
+ const flash=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+ flash.colorNode=vec3(.42,1,1)
+ flash.opacityNode=rim.pow(1.6).mul(.85).add(.035)
+ return car=>{
+  const root=group(car)
+  root.visible=false
+  const bubble=mesh(root,shell,aura,0,.68,0)
+  const hit=mesh(root,shell,flash,0,.68,0)
+  const pulse=mesh(root,ring,flat(0xdf8bff,{transparent:true,depthWrite:false}),0,.46,0)
+  pulse.rotation.x=PI/2
+  const paint=flat(0xffffff,{transparent:true,opacity:.86,depthWrite:false})
+  const trails=[-1,1].map(side=>{
+   const o=mesh(root,jet,paint,side*.84,.24,0)
+   o.rotation.x=-PI/2
+   return o
+  })
+  let last,started
+  return (t,b,show)=>{
+   const kind=show&&!b.finished&&b.active
+   root.visible=!!kind
+   if(last!==kind||t<started){last=kind;started=t}
+   if(!kind)return
+   root.position.y=b.lift+b.travel
+   bubble.visible=kind==='shield'
+   hit.visible=bubble.visible&&!!b.shieldFlash
+   if(bubble.visible){
+    bubble.scale.set(1.86,1.55,2.9).multiplyScalar(1+.015*sin(t*5))
+    if(hit.visible)hit.scale.copy(bubble.scale).multiplyScalar(1.06+.03*sin(t*30))
+   }
+   pulse.visible=kind==='wave'
+   if(pulse.visible){
+    const f=((t-started)*1.45)%1
+    pulse.scale.setScalar(1+f*22);pulse.material.opacity=1-f
+   }
+   const boost=!pulse.visible&&!bubble.visible
+   for(const o of trails)o.visible=boost
+   if(boost){
+    const length=(kind==='rush'?3.4:1.85)+sin(t*29)*.4
+    paint.color.set(powers[kind].color)
+    for(const o of trails){o.position.z=1.97+length*.5;o.scale.y=length}
+   }
+  }
  }
 }

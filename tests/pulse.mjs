@@ -107,4 +107,66 @@ test('guest, host and bot pulses hit the same seats even when the guest has stal
  assert.equal(host.body.v,39)
  assert.ok(bot.v>59&&shield.v>59)
  assert.equal(remote.v,60)
+ reset()
+ host.body.active=guest.body.active='shield'
+ host.body.remaining=guest.body.remaining=5
+ Object.assign(bot,{item:'wave',wait:6,planIn:0})
+ host.room.advance(host.body,step,.2)
+ await flush()
+ for(const car of [host.body,guest.body,shield]){
+  assert.ok(car.shieldFlash>0)
+  assert.ok(!car.pulsed)
+  assert.ok(car.v>=59)
+ }
+})
+
+test('Bubble Shield blocks hostile hits for its lifetime and then expires',()=>{
+ const car=init(),caster=init(1,22)
+ Object.assign(car,{v:64,item:'shield'})
+ useItem(car,[])
+ for(let i=0;i<7;i++){
+  applyPulse(caster,car)
+  assert.ok(car.shieldFlash>0)
+  assert.equal(car.v,64)
+  assert.equal(car.pulsed,0)
+  assert.ok(!car.immunity)
+  updateItems(car,null,1)
+  assert.equal(car.shieldFlash,0)
+ }
+ assert.equal(car.active,null)
+ applyPulse(caster,car)
+ assert.equal(car.v,64*.65)
+ assert.equal(car.pulsed,2.5)
+})
+
+test('raising a shield clears pulse drag without granting a speed boost',()=>{
+ const car=init(),caster=init(1,22)
+ car.v=68
+ applyPulse(caster,car)
+ const after=car.v
+ car.item='shield'
+ useItem(car,[])
+ assert.equal(car.v,after)
+ assert.equal(car.pulsed,0)
+ assert.ok(car.shieldFlash>0)
+ const clean={...car,active:null}
+ for(const b of [car,clean])drive(b,{gas:true},0)
+ assert.equal(car.v,clean.v)
+})
+
+test('multiplayer sends shield flashes separately from slowdowns without larger packets',async()=>{
+ const {pack,unpack}=await import('../src/peer.js')
+ const {follow}=await import('../src/duel.js')
+ const car=init(),remote=init()
+ for(const kind of Object.keys(powers)){
+  car.active=kind
+  car.shieldFlash=kind==='shield'?.5:0
+  car.pulsed=kind==='shield'?0:1
+  const data=pack(car,1,2)
+  assert.equal(data.byteLength,68)
+  follow(remote,unpack(data,1,0),2.03,step)
+  assert.equal(remote.active,kind)
+  assert.equal(remote.pulsed,kind!=='shield')
+  assert.equal(remote.shieldFlash,kind==='shield')
+ }
 })

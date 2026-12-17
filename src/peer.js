@@ -199,7 +199,8 @@ const effects=[null,'rush','grip','shield','wave','solar','orchid','current']
 export function pack(car,round,time,frame=new Float32Array(fields.length+4),offset=0){
  const data=frame.subarray(offset,offset+17)
  data[0]=round;data[1]=time
- data[2]=+!!car.branch+2*!!car.nitro+4*!!car.braking+8*!!car.pulsed+16*(car.seat||0)
+ // A shielded driver cannot be pulsed. Reuse the hit bit for a block flash.
+ data[2]=+!!car.branch+2*!!car.nitro+4*!!car.braking+8*!!(car.active==='shield'?car.shieldFlash:car.pulsed)+16*(car.seat||0)
  data[3]=effects.indexOf(car.active)
  for(let i=0;i<fields.length;i++)data[i+4]=car[fields[i]]||0
  return data.buffer
@@ -209,6 +210,8 @@ export function unpack(buffer,round,previous,offset=0){
  const a=new Float32Array(buffer,offset,17)
  if(a[0]!==round||a[1]<=previous||!a.every(Number.isFinite))return
  const car={time:a[1],branch:!!(a[2]&1),nitro:!!(a[2]&2),braking:!!(a[2]&4),pulsed:!!(a[2]&8),active:effects[a[3]]||null}
+ car.shieldFlash=car.active==='shield'&&car.pulsed
+ if(car.shieldFlash)car.pulsed=false
  for(let i=0;i<fields.length;i++)car[fields[i]]=a[i+4]
  if(Math.abs(car.s)>50000||Math.abs(car.x)>15||Math.abs(car.v)>160||Math.abs(car.h)>7||
     car.rpm<0||car.rpm>20000||a.some(n=>Math.abs(n)>1e7))return
