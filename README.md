@@ -64,7 +64,7 @@ Purple dots on the chart mark pickup rows. Drive through a question mark to rece
 | Sky Current | Reduces aerodynamic drag and extends the slipstream to 83 m for 5 seconds |
 | Prism Lock | Disables nitro on the nearest rival up to 110 m ahead for 2.2 seconds. Their boost tank stays charged |
 | Lagoon Wake | Slows pursuers within 42 m behind and 7 m to either side by 15% and stops them drafting for 2 seconds |
-| Reef Pulse | Cuts nearby drivers’ speed by 35%, adds drag for 2.5 seconds, and restores 45% of a boost tank. Purple tags mark affected rivals |
+| Reef Pulse | Cuts nearby drivers’ speed by 35%, adds drag for 2.5 seconds, and restores 45% of a boost tank. Purple tags mark affected human rivals |
 
 After a hit, drivers are immune to further attacks for 3 seconds (6 seconds for Reef Pulse).
 

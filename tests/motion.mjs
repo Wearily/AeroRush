@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {init,drive,collision,events,resetRace,advanceRace,step,L,curvature,position,depth,limit,forks,lane,offset,mod,wrap} from '../src/motion.js'
+import {init,drive,collision,events,resetRace,advanceRace,step,L,curvature,position,depth,limit,pads,forks,lane,offset,mod,wrap} from '../src/motion.js'
 const run=(b,n,c,wet=0)=>{for(let i=0;i<n;i++)drive(b,c,wet)}
 test('right-hand grid, five staggered rivals, no overlaps',()=>{
  for(let e of events){
@@ -73,7 +73,7 @@ test('crossing the start of a fork does not steer the player',()=>{
 })
 test('boost strips only activate on the alternate line',()=>{
  for(let branch of [false,true]){
-  let b=init(0,512,0);b.v=30;b.branch=branch;drive(b,{},0)
+  let b=init(0,pads[0],0);b.v=30;b.branch=branch;drive(b,{},0)
   assert.equal(b.pad>0,branch)
  }
 })
@@ -107,4 +107,29 @@ test('holding throttle alone cannot round the first corner',()=>{
  const b=init()
  run(b,120*65,{gas:true})
  assert.ok(b.s<250&&b.shock>=0&&b.bearing===init().bearing)
+})
+
+test('Aqua Vista boost lanes keep pace with clean main-line runs on both surfaces',()=>{
+ function time([start,end],alt,speed,wet){
+  const b=init(0,start,alt?-3.6:3.6)
+  b.v=speed
+  let strips=0,t=0
+  while(b.s<end&&t<15){
+   const ahead=b.s+10+b.v*.32
+   const p=position(b.s,lane(b)),q=position(ahead,alt?offset(ahead):0)
+   const error=wrap(Math.atan2(q.x-p.x,p.z-q.z)-b.bearing)
+   const prior=b.pad
+   drive(b,{turn:error*5,gas:true},wet)
+   if(!prior&&b.pad)strips++
+   assert.ok(!b.rail)
+   t+=step
+  }
+  assert.ok(b.s>=end)
+  assert.equal(strips,alt?pads.filter(s=>s>start&&s<end).length:0)
+  return t
+ }
+ for(const fork of forks)for(const wet of [0,1])for(const speed of [40,60,75]){
+  const direct=time(fork,false,speed,wet),boost=time(fork,true,speed,wet)
+  assert.ok(Math.abs(boost-direct)<.25,`fork ${fork[0]} at ${speed} m/s: ${boost} vs ${direct}`)
+ }
 })

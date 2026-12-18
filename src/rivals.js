@@ -1,4 +1,4 @@
-import {pads,cars,init,slipstream,drive,collision,offset,forks,lane,position,pathCurve,wrap,atan2,abs,max,min,mod,delta,clamp,step,L} from './physics.js'
+import {branchGrip,pads,cars,init,slipstream,drive,collision,offset,forks,lane,position,pathCurve,wrap,atan2,abs,max,min,mod,delta,clamp,step,L} from './physics.js'
 import {updateItems,useItem,pickupField,powers,targetsFor} from './drops.js'
 
 // Apex grip, braking deceleration and straightaway speed. All drivers use
@@ -32,11 +32,11 @@ function plan(a,pack,wet,onAttack){
  const distance=clamp(9+a.v*.31,10,34)
  const car=cars[a.id]
  // Taking a speed strip immediately before a hairpin can cost more
- // than it saves. Pick a clear shoulder before committing to the strip.
+ // than it saves. The lime forks have extra grip for their strips.
  let avoid=0
- for(const pad of pads){
+ if(!forks.length)for(const pad of pads){
   const gap=delta(pad,s)
-  if(gap< -9||gap>87||forks.length&&!a.alt)continue
+  if(gap< -9||gap>87)continue
   let peak=0
   for(let d=6;d<=92;d+=6){
    const k=bend(a,gap+d)
@@ -47,13 +47,16 @@ function plan(a,pack,wet,onAttack){
  const traction=car.grip*car.agility*(1-.15*wet)*skill
  // Solve v² * curvature = available lateral acceleration for each
  // corner. Blend the peak with neighbouring samples to take a wider arc.
- let speed=top*a.pace,straight=true,clear=Infinity
+ // The lime routes cover roughly 16–18% more ground.
+ const cruise=top*a.pace*(a.alt?1.16:1)
+ const downforce=a.alt?branchGrip(cruise,a.pad):1
+ let speed=cruise,straight=true,clear=Infinity
  const forced=max(a.pad,a.active==='rush'?a.remaining:0)
  for(let d=0;d<=168&&(a.finished||s+d<a.finishAt);d+=6){
   const c=bend(a,d)
   const k=max(.001,.57*abs(c)+.215*(abs(bend(a,d-12))+abs(bend(a,d+12))))
   if(k>.011&&d<85)straight=false
-  const g=traction*(a.active==='grip'&&a.remaining*a.v>d+18?1.26:1)
+  const g=traction*(a.alt&&offset(s+d)<0?downforce:1)*(a.active==='grip'&&a.remaining*a.v>d+18?1.26:1)
   const coeff=.135*g
   const apexSpeed=(coeff+Math.sqrt(coeff*coeff+34*g*k))/k*a.pace
   const run=max(0,d-7)

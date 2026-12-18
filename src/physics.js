@@ -69,7 +69,10 @@ export const cars=[
  {name:'PELAGO',spec:'V8–S',axle:1.39,kg:1530,drive:15.3,grip:.93,drag:.00254,agility:.95}
 ]
 export const forks=vista?[[350,710],[1560,2110]]:[]
-export const pads=vista?[512,1740,1910]:(dusk?[.065,.322,.555,.89]:[.081,.381,.573,.827]).map(u=>u*L)
+export const pads=vista?[488,1740,1910]:(dusk?[.065,.322,.555,.89]:[.081,.381,.573,.827]).map(u=>u*L)
+// Extra downforce on the lime surface keeps boosted cars inside the merge.
+// Ramp it with speed so low-speed steering and drift entry stay familiar.
+export const branchGrip=(speed,pad)=>1+smooth((speed-38)/35)*(pad?1.23:.70)
 export function offset(s){
  const u=mod(s)
  for(const [a,b] of forks)if(u>=a&&u<=b)return -43*band(a,a+132,b-132,b,u)
@@ -242,7 +245,7 @@ export function drive(b,c,wet,dt=step){
  b.drift=ease(b.drift,entry?clamp((speed-12)/11,0,1):0,entry?13:feather?1.6:c.brake?12:c.gas?3.7:7,dt)
  if(b.drift<.001)b.drift=0
  const contact=b.lift>.012?.14:clamp(1-b.travel*2.3,.82,1.09)
- const grip=(leaf?1.37:1-wet*.15)*car.grip*contact
+ const grip=(b.branch?branchGrip(speed,b.pad):1)*(leaf?1.37:1-wet*.15)*car.grip*contact
  // Progressive brake pressure and a brief stop before selecting reverse.
  b.pressure=c.brake?ease(b.pressure||0,Number(c.brake),18,dt):0
  b.reverseHold=c.brake&&!c.gas&&b.v<=.01?(b.reverseHold||0)+dt:0
@@ -251,7 +254,9 @@ export function drive(b,c,wet,dt=step){
  const thrust=c.brake?(braking?-29*b.pressure*(leaf?1.18:1-wet*.09):b.reverseHold>.22?-8*Number(c.brake):0):c.gas?(dir<0?23:power)*Number(c.gas):0
  const turbo=b.active==='rush'&&!c.brake
  tickPulse(b,dt)
- const accel=thrust*contact-pulseDrag(b)+(c.gas&&!c.brake&&!hand?(current?11:5.4)*b.draft:0)+(b.nitro&&!c.brake?13:0)+(b.pad?23:0)+(turbo?21:0)-(hand?(13-6*b.drift)*contact:0)
+ // Spread the second fork’s acceleration over both pads.
+ const strip=b.pad?(vista&&mod(b.s)>forks[1][0]?16:23):0
+ const accel=thrust*contact-pulseDrag(b)+(c.gas&&!c.brake&&!hand?(current?11:5.4)*b.draft:0)+(b.nitro&&!c.brake?13:0)+strip+(turbo?21:0)-(hand?(13-6*b.drift)*contact:0)
  const friction=.79+speed*.021+speed**2*car.drag*(1-.36*b.draft)*(current?.80:1)+abs(b.slip)*(orchid?3:9)
  const road=roadAngles(b.s,lane(b),b.bearing)
  let next=b.v+dt*(accel-Math.sin(road.pitch)*9.81*min(speed/6,1))

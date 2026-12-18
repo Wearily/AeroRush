@@ -863,9 +863,8 @@ function driverTags(){
  for(let i=0;i<trafficModels.length;i++){
   const model=trafficModels[i]
   if(!model.car.visible)continue
-  const a=race.ai[race.net?onlineDrivers.get(model):i]
-  const human=race.net&&!a.bot
-  if(!human&&!a.pulsed&&!a.active&&!a.disrupted)continue
+  const a=race.ai[onlineDrivers.get(model)]
+  if(!a||a.bot)continue
   tagPoint.copy(model.car.position);tagPoint.y+=2.25+a.lift
   tagPoint.applyMatrix4(cam.matrixWorldInverse)
   const distance=-tagPoint.z
@@ -873,8 +872,8 @@ function driverTags(){
   tagPoint.applyMatrix4(cam.projectionMatrix)
   if(abs(tagPoint.x)>1||abs(tagPoint.y)>1)continue
   const effect=a.shieldFlash?'Blocked!':a.pulsed?'↓ Pulse':a.disrupted==='prism'?'Nitro locked':a.disrupted==='wake'?'Draft broken':powers[a.active]?.name
-  const text=human?online.nameFor(a.seat)+(effect?' · '+effect:''):effect
-  const r=min(effect&&human?114:80,Math.ceil(c.measureText(text).width/2)+13)
+  const text=online.nameFor(a.seat)+(effect?' · '+effect:'')
+  const r=min(effect?114:80,Math.ceil(c.measureText(text).width/2)+13)
   const x=clamp(Math.round((tagPoint.x+1)*w/2),r+2,w-r-2)
   let y=Math.round((1-tagPoint.y)*h/2)-12
   while(tags.some(q=>abs(q.x-x)<q.r+r+3&&abs(q.y-y)<26))y-=26
@@ -1014,7 +1013,7 @@ function frame(now){
   for(let rem=dt;rem>0&&(!mode||mode==='duelPause');rem-=step)tick(min(rem,step))
   if(race?.net)online.transmit()
   atmosphere(dt);render(dt)
-  if(!mode&&race&&(race.net||race.ai.some(a=>a.pulsed||a.active||a.disrupted)))driverTags()
+  if(!mode&&race?.net)driverTags()
   if(!mode)hud()
   if(!mode||mode==='finish')radio.update(body,input,race?race.ai:pacers,wet,mode==='finish')
   if(!$('loader').hidden)$('loader').hidden=true
