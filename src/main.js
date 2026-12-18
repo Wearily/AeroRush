@@ -871,9 +871,8 @@ function driverTags(){
   if(distance<1||distance>95)continue
   tagPoint.applyMatrix4(cam.projectionMatrix)
   if(abs(tagPoint.x)>1||abs(tagPoint.y)>1)continue
-  const effect=a.shieldFlash?'Blocked!':a.pulsed?'↓ Pulse':a.disrupted==='prism'?'Nitro locked':a.disrupted==='wake'?'Draft broken':powers[a.active]?.name
-  const text=online.nameFor(a.seat)+(effect?' · '+effect:'')
-  const r=min(effect?114:80,Math.ceil(c.measureText(text).width/2)+13)
+  const text=online.nameFor(a.seat)
+  const r=min(80,Math.ceil(c.measureText(text).width/2)+13)
   const x=clamp(Math.round((tagPoint.x+1)*w/2),r+2,w-r-2)
   let y=Math.round((1-tagPoint.y)*h/2)-12
   while(tags.some(q=>abs(q.x-x)<q.r+r+3&&abs(q.y-y)<26))y-=26
@@ -885,6 +884,7 @@ function driverTags(){
   const fill=c.createLinearGradient(0,y-11,0,y+11)
   fill.addColorStop(0,a.pulsed?'#efc4ff':'#69e4ff');fill.addColorStop(.48,a.pulsed?'#9447ee':'#087eb4')
   fill.addColorStop(.52,a.pulsed?'#4e169d':'#004877');fill.addColorStop(1,a.pulsed?'#bc55fc':'#009bc4')
+  const effect=a.shieldFlash||a.pulsed||a.disrupted||a.active
   c.fillStyle=fill;c.strokeStyle=effect?(a.pulsed?'#edcfff':powers[a.disrupted||a.active]?.color||'#deffff'):'#deffff';c.lineWidth=effect?2.3:1.4
   c.beginPath();c.roundRect(x-r,y-11,2*r,22,11);c.fill();c.stroke()
   c.fillStyle='white';c.fillText(text,x,y+1,2*r-14)
