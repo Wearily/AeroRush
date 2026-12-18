@@ -90,7 +90,7 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
   u.room=duel({
    car:()=>({id:u.model,paint:{color:{getHex:()=>u.paint}}}),
    customize(id,color){u.model=id;u.paint=color??u.paint},
-   pace:()=>2,button:a=>a,moveRoom:(dest,host)=>{u.moved={dest,host}},
+   pace:()=>u.id===0?2:1,button:a=>a,moveRoom:(dest,host)=>{u.moved={dest,host}},
    show:()=>{u.html=u.room.panel()},begin:(r,b)=>{u.r=r;u.b=b},
    result:()=>{},exit:()=>{},
    async connect(key,host,hooks){
@@ -138,6 +138,7 @@ test('one invite supports six players, full rooms, AI substitution, scoring and 
  // No render calls or readiness packets, including for background tabs.
  assert(host.r.at>=before+3000&&host.r.at<=performance.now()+3000)
  for(const p of users){
+  assert.equal(p.r.difficulty,2)
   assert.equal(p.r.e.length,4*L)
   assert.equal(p.r.ai.length,5)
   assert.equal([p.b,...p.r.ai].find(a=>a.seat===1).id,0)

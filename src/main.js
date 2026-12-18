@@ -1,3 +1,4 @@
+import {records,clock,bestCard,comparison} from './records.js'
 import {worldPicker,routeThumb} from './previews.js'
 import {invitation,preconnect} from './peer.js'
 import {duel,grid,linkEvents} from './duel.js'
@@ -156,7 +157,9 @@ let shadows=flat(0x00112a,{transparent:true,map:texture(256,256,c=>{
  c.filter='blur(10px)';c.fillStyle='#ffffffed';c.fillRect(28,21,200,214)
 }),depthWrite:false})
 const plate=flat(0xffffff,{map:texture(512,144,c=>{let g=c.createLinearGradient(0,0,0,144);g.addColorStop(0,'#a8b3be');g.addColorStop(.49,'#ffffff');g.addColorStop(1,'#c0cddd');c.fillStyle=g;c.fillRect(0,0,512,144);for(let x of [22,490])for(let y of [17,127]){c.fillStyle='#334156';c.beginPath();c.arc(x,y,6,0,TAU);c.fill()}c.fillStyle='#09304d';c.font='italic 1000 120px Arial';c.textAlign='center';c.fillText('AERO',256,118)})})
-const progress=career(localStorage)
+let storage
+try{storage=localStorage}catch{}
+const progress=career(storage),times=records(storage)
 const palette=()=>paints.concat(progress.paints())
 const paints=[0xf4faff,0xb7d1e9,0x0065f6,0xff2a38,0x9aff00,0xc592fd]
 const dive=uniform(0),waterClock=uniform(0)
@@ -316,7 +319,11 @@ function tick(dt){
  if(updateItems(body,race?null:pacers,dt))chime(false)
  if(race){
   if(race.net?online.advance(body,dt,wet):advanceRace(race,body,dt,wet)){beginFinish(race,body)
-   if(race.level!=null)race.award=progress.record(race.level,race.result)
+   if(race.level!=null){
+    const prior=progress.best(race.level)?.time
+    race.award=progress.record(race.level,race.result)
+    race.personal=comparison(race.result.elapsed,prior,race.award.saved)
+   }else race.personal=times.finish(world,race.eventIndex,race.difficulty,race.net,race.result.elapsed)
    openMenu('finish');return}
  }else for(let a of pacers){
   if(started){
@@ -460,7 +467,7 @@ function render(dt){
 const places=world.stops?world.stops.map(([name,u])=>[name,u*L]):[['Aqua Vista',0],['Reef Passage',955],['Crystal City',276],['Bliss Valley',1580],['Orchid Park',1910]]
 function zone(){let s=mod(body.s);if(!island)return places.findLast(([,start])=>s>=start)[0];return places[s>757&&s<1515?1:s>=1515&&s<1740?3:s>=1740&&s<2140?4:s>202&&s<=757?2:0][0]}
 const menu=$('menu'),button=(a,text,c='',pressed)=>'<button class="'+c+'" data-act="'+a+'"'+(pressed==null?'':' aria-pressed="'+pressed+'"')+'>'+text+'</button>'
-const clock=x=>Math.floor(x/60)+':'+(x%60).toFixed(2).padStart(5,'0')
+
 let chapter=0
 let drag=null,hold=0,selection=world,difficulty=Number(sessionStorage.aeroPace??2)
 let soloWeather
@@ -481,7 +488,7 @@ function assignModels(roster){
 }
 let pendingPreview,previewId=0,priming=false
 const online=duel({
- connect:connection,picked:()=>chime(false),button,show:()=>openMenu('duel'),car:()=>player,pace:()=>difficulty,
+ previewBest:(w,i)=>times.best(w,i,difficulty,true),connect:connection,picked:()=>chime(false),button,show:()=>openMenu('duel'),car:()=>player,pace:()=>difficulty,
  paints:palette,
  moveRoom({course,event,key},host,profile){
   mode='moving'
@@ -563,11 +570,11 @@ function openMenu(name){
  menu.classList.toggle('showroom',name==='garage')
  menu.classList.toggle('atlas',name==='map')
  mode=name;menu.hidden=!mode;$('hud').hidden=!!mode;keys={};radio.menu(name)
- let html='<small>Aero Rush　/　'+(online.choosing?online.choosing.name:name==='events'?selection.name:zone())+'</small>'
+ let html='<small>Aero Rush　/　'+(online.choosing?online.choosing.name:name==='events'?selection.name:name==='finish'?world.name:zone())+'</small>'
  if(!name)return
  if(name==='duel')html='<small>Aero Rush　/　'+(online.choosing||world).name+'</small>'+online.panel()
  else if(name==='duelPause')html+='<h1>Aqua Link</h1><p>The race is still running.</p>'+button('go','Resume','primary')+button('duel-back','Leave race')
- else if(name==='finish'&&race.net)html+=online.results(clock)
+ else if(name==='finish'&&race.net)html+=online.results(clock,bestCard(race.personal,race.e.name+' · '+difficulties[race.difficulty]))
  else if(name==='career')html+=tour(progress,chapter,clock)+button('events','Quick race')+button('go','Back')
  else if(name==='radio')html+=radio.panel()
  else if(name==='pause'){
@@ -585,14 +592,19 @@ function openMenu(name){
   html+=button('career','★　Career <span>'+progress.total()+' / 45　›</span>','tourLink')+'<h1>Choose a course</h1>'+worldPicker(worlds,selection)+'<p>'+selection.tag+'</p>'
   html+=button('duel','Aqua Link <span>Invite friends　›</span>','tourLink')
   html+=button('pace','Rivals <span>'+difficulties[difficulty]+'　↻</span>')
-  html+=selection.races.map(([name,start,length],i)=>button('start'+i,routeThumb(selection,start,length)+name+'<span>'+(length>=1?length+(length===1?' lap':' laps'):'Sprint')+'</span>',i===0?'courseEvent primary':'courseEvent')).join('')
+  html+=selection.races.map(([name,start,length],i)=>{
+   const best=times.best(selection,i,difficulty)
+   const label=name+(best==null?'':'<em>Best　'+clock(best)+'</em>')
+   return button('start'+i,routeThumb(selection,start,length)+'<b>'+label+'</b><span>'+(length>=1?length+(length===1?' lap':' laps'):'Sprint')+'</span>',i===0?'courseEvent primary':'courseEvent')
+  }).join('')
   html+=button('explore','Free drive <span>›</span>')+button('go','Back')
  }else if(name==='finish'){
   html+='<h1>'+['','Victory!','Second','Third','Fourth','Fifth','Sixth'][race.result.rank]+'</h1><p>'+race.e.name+'　 ·　 '+clock(race.result.elapsed)+'</p>'
+  html+=bestCard(race.personal,difficulties[race.difficulty])
   if(race.award){
-   const {stars,earned,improved,saved}=race.award,i=race.level,more=i+1<levels.length
+   const {stars,earned,saved}=race.award,i=race.level,more=i+1<levels.length
    html+='<div class="prize">'+starRow(stars)+'<div>Level '+(i+1)+'　·　'+progress.total()+' / 45 ★</div>'+
-    (!saved?'Progress could not be saved':earned?'Paint unlocked · '+earned.name:improved?'New personal best':more?'Next · '+levels[i+1].name:'Tour complete!')+'</div>'
+    (!saved?'Progress could not be saved':earned?'Paint unlocked · '+earned.name:more?'Next · '+levels[i+1].name:'Tour complete!')+'</div>'
    if(more)html+=button('level'+(i+1),'Next level　›','primary')
    html+=button('level'+i,'Retry level')+button('career','Career')
   }else html+=button('start'+events.indexOf(race.e),'Race again','primary')+button('events','Other courses')
@@ -627,7 +639,9 @@ function recover(){
 }
 function startEvent(index,level){
  cam.fov=54
- race=resetRace(events[index],level==null?difficulty:levels[level].pace)
+ const pace=level==null?difficulty:levels[level].pace
+ race=resetRace(events[index],pace)
+ race.difficulty=pace;race.eventIndex=index
  race.level=level
  reset(0,race.e.start);started=true;openMenu('')
 }

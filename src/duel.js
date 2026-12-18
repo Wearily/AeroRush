@@ -5,7 +5,8 @@ import {targetsFor,hit,pulseImmunity,pickupField,pickups,powers} from './drops.j
 import {roomKey,directory,pack,unpack} from './peer.js'
 import {world,worlds} from './worlds.js'
 import {events as baseEvents,init,L,pathHeading,clamp,wrap,ease,slipstream,lane,delta,collision} from './physics.js'
-import {resetRace,driveRival} from './rivals.js'
+import {clock as bestTime} from './records.js'
+import {resetRace,driveRival,difficulties} from './rivals.js'
 
 // Append host options so existing short links retain their event indices.
 export const linkEvents=baseEvents.concat(world.linkGP.map(([name,laps])=>({name,laps,start:0,length:laps*L})))
@@ -80,7 +81,7 @@ export function follow(car,sample,elapsed,dt){
  car.spin=sample.spin+sample.v*ahead/.354
 }
 
-export function duel({button,show,car,begin,exit,result,pace,preview,picked,moveRoom,paints=()=>colors,customize,connect=directory}){
+export function duel({button,show,car,begin,exit,result,pace,previewBest,preview,picked,moveRoom,paints=()=>colors,customize,connect=directory}){
  const events=linkEvents
  let stopNetwork,generation=0,state,notice='',host,key,event,code,roster,me,server
  const clients=new Map()
@@ -174,13 +175,13 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
  }
  // The countdown itself gives browsers time to draw. A throttled background
  // tab must never hold the other five drivers at the line.
- function start(at){
+ function start(at,difficulty){
   round++;state='race'
   times=Array(6).fill(null);ready=new Set();nextMove=0
   const e=events[event]
-  cars=grid(roster,e,pace())
+  cars=grid(roster,e,difficulty)
   previous=cars.map(a=>({s:a.s,x:lane(a)}))
-  match={net:true,host,e,at,ai:cars.filter(a=>a.seat!==me),count:3,rank:me+1,elapsed:0,lap:1,finished:false}
+  match={net:true,host,e,at,difficulty,eventIndex:event,ai:cars.filter(a=>a.seat!==me),count:3,rank:me+1,elapsed:0,lap:1,finished:false}
   const race=match,clock=()=>Math.max(0,(now()-race.at)/1000)
   const notify=(seat,id,until,kind)=>send('taken',{seat,id,until,kind})
   match.pickups=pickupField(clock,host?notify:null,host?null:id=>send('claim',{id,at:clock()}))
@@ -192,12 +193,12 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
   // Preserve connections and selections for guests sitting out this round.
   // AI controls their seats until they opt back in for a subsequent race.
   if(match)for(const seat of clients.keys())roster[seat].bot=!ready.has(seat)
-  const at=now()+3000
+  const at=now()+3000,difficulty=pace()
   for(const [seat,c] of clients){
    if(roster[seat].bot)c.send({type:'standby',round})
-   else c.send({type:'start',round,at:at+c.offset,roster})
+   else c.send({type:'start',round,at:at+c.offset,roster,difficulty})
   }
-  start(at)
+  start(at,difficulty)
  }
  function score(seat,time,pose){
   if(times[seat]!=null||!Number.isFinite(time)||time<0||time>1e6)return
@@ -404,7 +405,7 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
    if(!Number.isFinite(p.at)||p.at>now()+8000)return fail('Clock sync failed. Rejoin a fresh room.')
    if(!Array.isArray(p.roster)||p.roster.length!==6||!p.roster.every(r=>valid(r)&&typeof r.bot==='boolean')||p.roster[me].bot)return
    roster=p.roster
-   return start(p.at)
+   return start(p.at,Number.isInteger(p.difficulty)&&difficulties[p.difficulty]?p.difficulty:pace())
   }
   if(!match)return
   if(p.type==='taken'||p.type==='denied')return pickupResult(p)
@@ -518,9 +519,9 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
   const first=state==='pick',list=schedule(choosing)
   const circuitEvent=list.find(e=>e.laps>1),lap=circuitEvent.length/circuitEvent.laps
   const route=e=>routeThumb(choosing,e.start/lap,e.length/lap)
-  const active=list[selected]
+  const active=list[selected],best=previewBest?.(choosing,selected)
   return '<h1>'+(first?'Aqua Link':'Change course')+'</h1>'+worldPicker(worlds,choosing,'duel-world')+
-   '<div class="courseBanner" aria-live="polite" style="--accent:'+choosing.color+'">'+eventScene(choosing,selected)+route(active)+'<b>'+active.name+'<small>'+distance(active)+'</small></b></div>'+
+   '<div class="courseBanner" aria-live="polite" style="--accent:'+choosing.color+'">'+eventScene(choosing,selected)+route(active)+'<b>'+active.name+'<small>'+distance(active)+'</small>'+(best==null?'':'<small>'+difficulties[pace()]+' best · '+bestTime(best)+'</small>')+'</b></div>'+
    list.map((e,i)=>button('duel-select'+i,eventScene(choosing,i)+route(e)+'<b>'+e.name+'<em>'+distance(e)+'</em></b>'+(selected===i?'<i aria-hidden="true">✓</i>':''),'linkEvent',selected===i)).join('')+
    '<p>'+(first?'Start opens the lobby. Invite up to five friends before racing.':'Start ends this round and moves everyone to the new lobby.')+'</p>'+
    '<div class="pickActions">'+button(first?'duel-back':'duel-cancel','Back')+button('duel-start','Start　›','primary')+'</div>'
@@ -542,12 +543,12 @@ export function duel({button,show,car,begin,exit,result,pace,preview,picked,move
    roster.map((r,i)=>row(i,r.bot?'Open · AI':r.id?'Pelago':'Cirrus')).join('')+
    (host?'<button id="duelStart" class="primary" data-act="duel-launch" '+(canStart()?'':'disabled')+'>Start race'+(count<6?' · '+(6-count)+' AI':'')+'</button>':'<p>Waiting for the host to start…</p>')+button('duel-back','Leave room')
  }
- function results(clock){
+ function results(clock,personal=''){
   if(transfer)return '<h1>Changing course…</h1>'
   if(choosing)return picker()
   const order=cars.map(a=>a.seat).sort((a,b)=>(times[a]??Infinity)-(times[b]??Infinity)||(times[a]==null?cars[b].s-cars[a].s:0)||a-b)
   const place=order.indexOf(me)+1
-  let html='<h1>'+['','Victory!','Second','Third','Fourth','Fifth','Sixth'][place]+'</h1>'+
+  let html='<h1>'+['','Victory!','Second','Third','Fourth','Fifth','Sixth'][place]+'</h1>'+personal+
    order.map(i=>row(i,times[i]==null?'Racing':clock(times[i])+(ready.has(i)?' ✓':''))).join('')
   if(host){
    const n=starters()

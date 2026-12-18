@@ -34,6 +34,10 @@ The invite contains a random room key in the URL fragment. Anyone with the link 
 
 Add `?fps=1` to the page URL (or `&fps=1` after a world parameter) for a live frame counter. The overlay reports average frames per second and the longest frame interval over the last second of active play. A steady 60 FPS leaves about 16.7 ms per frame.
 
+## Personal bests
+
+Finish a race in any position to set a time. Each course, event and difficulty has its own best time in this browser. Quick races, Career and Aqua Link keep separate records. Aqua Link uses the host’s difficulty. The course selector shows the time to beat, and results compare your finish with the previous best to the hundredth of a second. Ties keep the existing record. Clearing site data removes saved records.
+
 ## Career
 
 Open Race → Career. The tour has 15 levels in five chapters. Aqua Vista starts on Sport, the middle chapters use Expert and Aurora Sound uses Ace. Finish to unlock the next race. Each finish earns one star, a podium earns two and a win earns three. Replay levels to improve star ratings and times. The game keeps your best rating and fastest time separately in this browser. Quick races remain available regardless of career progress.

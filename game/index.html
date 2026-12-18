@@ -54,6 +54,11 @@ canvas{display:block;width:100%}
 @media(max-width:700px){#menu.atlas{width:94vw}}
 @media(min-width:701px){#menu.showroom{width:28vw;max-width:445px;padding:2vw;left:2vw}#menu.showroom h1{font-size:clamp(24px,2.68vw,48px)}#menu.showroom .primary{font-size:clamp(20px,2.4vw,38px);text-align:center}}
 #menu.results{width:clamp(266px,33vw,406px);padding:clamp(18px,2vw,30px)}
+.bestCard{font-size:clamp(12px,1.3vw,15px);margin:8px 0;padding:9px 14px;background:linear-gradient(#146c91,#003d6bc9);border:1px solid #a2eeff;border-radius:16px;box-shadow:inset 0 2px 7px #adffff66;font-variant-numeric:tabular-nums}
+.bestCard div{display:flex;align-items:center;justify-content:space-between;gap:5px}
+.bestCard div:first-child{font-size:1.14em;font-style:italic;margin-bottom:3px}
+.newBest{border-color:#e4ff88;box-shadow:inset 0 2px 7px #adffff66,0 0 9px #cbff6661}
+.newBest div:first-child{color:#e4ff88}
 #menu.results h1{font-size:clamp(32px,3.3vw,60px)}
 @media(max-width:700px){#menu.results{bottom:2vh;top:auto;width:94vw;padding:15px;border-radius:24px}#menu.results h1{margin:7px 0;font-size:28px}#menu.results p{margin:3px 0;font-size:14px}#menu.results p br{display:none}#menu.results button{font-size:13px;padding:10px 12px}#menu.results button:not(.primary){display:inline-block;width:48%;margin-right:2%}}
 @media(max-height:440px) and (orientation:landscape){#menu.results{padding:13px;top:50%;bottom:auto;transform:translateY(-50%);width:36vw}#menu.results h1{font-size:25px;margin:4px 0}#menu.results small{font-size:10px}#menu.results p{font-size:12px;margin:5px 0}#menu.results button{font-size:13px;padding:6px 12px;margin-top:5px}}
@@ -78,7 +83,8 @@ canvas{display:block;width:100%}
 .routeThumb{color:var(--accent,#faffff);width:34px;height:34px;flex:none;display:block;pointer-events:none}
 .worlds .routeThumb{margin:3px auto}
 #menu button.courseEvent{display:flex;align-items:center;gap:9px;padding:4px 15px 4px 10px}
-#menu .courseEvent span{margin-left:auto}
+#menu .courseEvent em{display:block;font-size:12px;color:#e8ffbe;font-variant-numeric:tabular-nums}
+#menu .courseEvent span{white-space:nowrap;margin-left:auto}
 .courseBanner{display:flex;align-items:center;gap:12px;overflow:hidden;border-radius:17px;border:1px solid #cfffff;margin:10px 0;background:linear-gradient(#045689,#002c54);box-shadow:inset 0 0 9px #27dcff88;font-size:clamp(15px,4vw,20px)}
 .courseBanner .sceneThumb{width:33%;height:70px}
 .courseBanner .routeThumb{width:48px;height:48px}
