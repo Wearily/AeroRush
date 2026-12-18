@@ -195,13 +195,15 @@ async function openPeer(key,host,hooks){
 }
 // Absolute, independently decodable states allow dropping late packets.
 const fields=['s','x','v','h','angle','spin','pitch','roll','lift','travel','rpm','lat','impact']
-const effects=[null,'rush','grip','shield','wave','solar','orchid','current']
+const effects=[null,'rush','grip','shield','wave','solar','orchid','current','prism','wake']
 export function pack(car,round,time,frame=new Float32Array(fields.length+4),offset=0){
  const data=frame.subarray(offset,offset+17)
  data[0]=round;data[1]=time
  // A shielded driver cannot be pulsed. Reuse the hit bit for a block flash.
  data[2]=+!!car.branch+2*!!car.nitro+4*!!car.braking+8*!!(car.active==='shield'?car.shieldFlash:car.pulsed)+16*(car.seat||0)
- data[3]=effects.indexOf(car.active)
+ // Effect ID, incoming attack and remaining centiseconds share one exact integer.
+ const status=car.disrupted==='prism'?1:car.disrupted==='wake'?2:0
+ data[3]=Math.max(0,effects.indexOf(car.active))+16*status+(status?64*Math.ceil(car.disruption*100):0)
  for(let i=0;i<fields.length;i++)data[i+4]=car[fields[i]]||0
  return data.buffer
 }
@@ -209,7 +211,10 @@ export function unpack(buffer,round,previous,offset=0){
  if(buffer.byteLength%68||offset+68>buffer.byteLength)return
  const a=new Float32Array(buffer,offset,17)
  if(a[0]!==round||a[1]<=previous||!a.every(Number.isFinite))return
- const car={time:a[1],branch:!!(a[2]&1),nitro:!!(a[2]&2),braking:!!(a[2]&4),pulsed:!!(a[2]&8),active:effects[a[3]]||null}
+ const car={time:a[1],branch:!!(a[2]&1),nitro:!!(a[2]&2),braking:!!(a[2]&4),pulsed:!!(a[2]&8),active:effects[a[3]&15]||null}
+ const status=(a[3]>>4)&3
+ car.disruption=Math.min(2.2,(a[3]>>>6)/100)
+ car.disrupted=car.disruption&&status===1?'prism':car.disruption&&status===2?'wake':null
  car.shieldFlash=car.active==='shield'&&car.pulsed
  if(car.shieldFlash)car.pulsed=false
  for(let i=0;i<fields.length;i++)car[fields[i]]=a[i+4]

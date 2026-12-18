@@ -3,12 +3,14 @@ import {delta,lane,offset,L,tickPulse} from './physics.js'
 
 export const powers={
  rush:{name:'Vista Rush',hint:'Turbo burst',duration:2.4,color:'#ff8b08'},
- shield:{name:'Bubble Shield',hint:'Block Pulse + impacts',duration:7,color:'#009fff'},
+ shield:{name:'Bubble Shield',hint:'Block attacks',duration:7,color:'#009fff'},
  grip:{name:'Leaf Grip',hint:'Extra traction',duration:6,color:'#75cf00'},
  solar:{name:'Solar Cell',hint:'Refill + free nitro',duration:3.5,color:'#ffd524'},
  orchid:{name:'Orchid Drift',hint:'Faster drift recharge',duration:6,color:'#ff54c5'},
  current:{name:'Sky Current',hint:'Stronger drafting',duration:5,color:'#48fff3'},
- wave:{name:'Reef Pulse',hint:'Slow nearby cars',duration:2.5,color:'#ab4aff'}
+ prism:{name:'Prism Lock',hint:'Jam nitro ahead',duration:2.2,color:'#ff487c',attack:true},
+ wake:{name:'Lagoon Wake',hint:'Slow pursuers',duration:2,color:'#00e4b4',attack:true},
+ wave:{attack:true,name:'Reef Pulse',hint:'Slow nearby cars',duration:2.5,color:'#ab4aff'}
 }
 const kinds=Object.keys(powers)
 export const zones=[],pickups=[],respawn=2.5
@@ -61,27 +63,53 @@ export function inPulseRange(origin,a){
  return a!==origin&&!a.finished&&Math.abs(delta(a.s,origin.s))<75&&Math.abs(lane(a)-lane(origin))<26
 }
 export const pulseImmunity=6
-export function pulseHit(a){
+// Target by signed track distance, including across the lap seam. A shield
+// intercepts a forward attack instead of passing it on to the next car.
+export function targetsFor(kind,origin,pack,source=origin){
+ const targets=[]
+ let closest=110
+ for(const a of pack){
+  if(a===source||a.finished)continue
+  if(kind==='wave'){
+   if(inPulseRange(origin,a))targets.push(a)
+   continue
+  }
+  const gap=delta(a.s,origin.s),side=Math.abs(lane(a)-lane(origin))
+  if(kind==='prism'&&gap>0&&gap<=closest&&side<18){
+   if(gap===closest&&targets.length&&a.seat>targets[0].seat)continue
+   targets[0]=a;closest=gap
+  }
+  if(kind==='wake'&&gap<0&&gap>=-42&&side<=7)targets.push(a)
+ }
+ return targets
+}
+export function hit(kind,a){
  if(a.finished)return
  if(a.active==='shield'){a.shieldFlash=.65;return}
  if(a.immunity)return
- a.v*=.65;a.pulsed=powers.wave.duration;a.immunity=pulseImmunity
+ if(kind==='wave'){
+  a.v*=.65;a.pulsed=powers.wave.duration;a.immunity=pulseImmunity
+ }else if(kind==='wake'||kind==='prism'){
+  a.disrupted=kind;a.disruption=powers[kind].duration;a.immunity=3
+  if(kind==='wake'){a.v*=.85;a.draft=a.tow=0}
+  else a.nitro=false
+ }
 }
 export function applyPulse(origin,a){
- if(inPulseRange(origin,a))pulseHit(a)
+ if(inPulseRange(origin,a))hit('wave',a)
 }
-export function useItem(b,others,onPulse){
+export function useItem(b,others,onAttack){
  if(!b.item||b.active)return false
  b.active=b.item;b.item=null;b.remaining=powers[b.active].duration
  if(b.active==='shield'){
-  if(b.pulsed)b.shieldFlash=.65
-  b.pulsed=0
+  if(b.pulsed||b.disrupted)b.shieldFlash=.65
+  b.pulsed=b.disruption=0;b.disrupted=null
  }
  if(b.active==='solar')b.boost=1
- if(b.active==='wave'){
-  if(onPulse)onPulse(b.seat)
-  else for(const a of others)applyPulse(b,a)
-  b.boost=Math.min(1,b.boost+.45)
+ if(powers[b.active].attack){
+  if(onAttack)onAttack(b.seat,b.active)
+  else for(const a of targetsFor(b.active,b,others))hit(b.active,a)
+  if(b.active==='wave')b.boost=Math.min(1,b.boost+.45)
  }
  return true
 }

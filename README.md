@@ -9,7 +9,7 @@ A Frutiger Aero arcade racer built with Three.js and original Blender models. Th
 Run `npm start` with Python 3 installed and open http://localhost:3000. The game directory is a standalone static website. Use HTTPS or localhost for WebGPU. A browser with hardware-accelerated WebGL 2 can run the fallback. A lost WebGPU device reloads the game in WebGL 2 for the remainder of that tab's session, clearing the current drive.
 
 - WASD or arrow keys steer, accelerate and brake. Hold brake at a stop for reverse.
-- Steer and hold Space above 12 m/s to initiate a slide. Release Space and briefly countersteer to catch the rear, then straighten as grip returns. Shift boosts under throttle. The turbo meter glows lime as you drift and the percentage above the dial shows how much of the tank that slide has refilled.
+- Steer and hold Space above 12 m/s to initiate a slide. Keep Space held as you change direction for up to 100 ms of leeway through neutral steering. Release Space and briefly countersteer to catch the rear, then straighten as grip returns. Shift boosts under throttle. The turbo meter glows lime as you drift and the percentage above the dial shows how much of the tank that slide has refilled.
 - Draft behind a moving rival to gain speed and refill boost. Pull alongside as the slipstream bar fills. Side arrows turn orange when another car is very close.
 - On a standard gamepad, use the left stick for steering and the right and left triggers for throttle and brake. With Xbox labels, A boosts, B drifts, X uses an item, Y recovers and Start pauses.
 - Start on the right. Use the entire track to overtake. At the two Aqua Vista forks, steer left onto the longer lime route with boost pads. Follow the white line on the map for the main racing line. Lime marks the alternatives.
@@ -52,17 +52,21 @@ Unlock Lagoon Mint at 6 stars, Lotus Pink at 18, Polar Indigo at 32 and Solar Go
 
 ## Power-ups
 
-Purple dots on the chart mark pickup rows. Drive through a question mark to receive one random power-up. The seven powers have equal odds and consecutive pickups can repeat. Only the collected question mark disappears, then returns after 2.5 seconds. The host resolves contested pickups in multiplayer. Rivals use the same odds. Press E or tap its name to activate it. The countdown shows how long the effect lasts. The player can collect these in free drive and races.
+Purple dots on the chart mark pickup rows. Drive through a question mark to receive one random power-up. The nine powers have equal odds and consecutive pickups can repeat. Only the collected question mark disappears, then returns after 2.5 seconds. The host resolves contested pickups in multiplayer. Rivals use the same odds. Press E or tap its name to activate it. The countdown shows how long the effect lasts. The player can collect these in free drive and races.
 
 | Pickup | Effect |
 | --- | --- |
 | Vista Rush | 2.4 seconds of extra acceleration |
-| Bubble Shield | Blocks Reef Pulse, clears lingering pulse drag, deflects rivals and softens barrier impacts for 7 seconds |
+| Bubble Shield | Blocks all three attacks, clears ongoing effects without restoring lost speed, deflects rivals and softens barrier impacts for 7 seconds |
 | Leaf Grip | Increases cornering grip and braking for 6 seconds |
 | Solar Cell | Refills nitro immediately and lets you boost without spending it for 3.5 seconds |
 | Orchid Drift | Increases boost recharge during slides and reduces drift drag for 6 seconds |
 | Sky Current | Reduces aerodynamic drag and extends the slipstream to 83 m for 5 seconds |
+| Prism Lock | Disables nitro on the nearest rival up to 110 m ahead for 2.2 seconds. Their boost tank stays charged |
+| Lagoon Wake | Slows pursuers within 42 m behind and 7 m to either side by 15% and stops them drafting for 2 seconds |
 | Reef Pulse | Cuts nearby drivers’ speed by 35%, adds drag for 2.5 seconds, and restores 45% of a boost tank. Purple tags mark affected rivals |
+
+After a hit, drivers are immune to further attacks for 3 seconds (6 seconds for Reef Pulse).
 
 ## Build
 

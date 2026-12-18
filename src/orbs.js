@@ -67,6 +67,8 @@ export function orbs(scene){
 export function vehicleEffects(){
  const shell=new T.SphereGeometry(1,40,24)
  const ring=new T.TorusGeometry(1,.026,6,72)
+ const diamond=new T.RingGeometry(.86,1,4)
+ const crest=new T.RingGeometry(.92,1,36,1,PI/2-1.12,2.24)
  const jet=new T.CylinderGeometry(.025,.125,1,7)
  const aura=new T.MeshBasicNodeMaterial({transparent:true,depthWrite:false})
  const rim=normalWorld.dot(cameraPosition.sub(positionWorld).normalize()).abs().oneMinus()
@@ -84,6 +86,8 @@ export function vehicleEffects(){
   const hit=mesh(root,shell,flash,0,.68,0)
   const pulse=mesh(root,ring,flat(0xdf8bff,{transparent:true,depthWrite:false}),0,.46,0)
   pulse.rotation.x=PI/2
+  // Reuse the same two travelling fronts for the forward prism and aft wake.
+  const fronts=[0,1].map(()=>mesh(root,crest,flat(0xffffff,{transparent:true,depthWrite:false,side:T.DoubleSide})))
   const paint=flat(0xffffff,{transparent:true,opacity:.86,depthWrite:false})
   const trails=[-1,1].map(side=>{
    const o=mesh(root,jet,paint,side*.84,.24,0)
@@ -108,7 +112,26 @@ export function vehicleEffects(){
     const f=((t-started)*1.45)%1
     pulse.scale.setScalar(1+f*22);pulse.material.opacity=1-f
    }
-   const boost=!pulse.visible&&!bubble.visible
+   const prism=kind==='prism',directional=prism||kind==='wake'
+   for(let i=0;i<fronts.length;i++){
+    const o=fronts[i]
+    o.visible=directional
+    if(!directional)continue
+    const f=((t-started)*1.7+i*.5)%1
+    o.geometry=prism?diamond:crest
+    o.material.color.set(i?powers[kind].color:prism?'#ffbddf':'#bcffff')
+    o.material.opacity=.92*(1-f*f)
+    if(prism){
+     o.rotation.set(0,0,f*PI)
+     o.position.set(0,1.15,-2.1-f*18)
+     o.scale.setScalar(.42+f*1.34)
+    }else{
+     o.rotation.set(PI/2,0,0)
+     o.position.set(0,.16+.15*sin(f*PI),1.7+f*3)
+     o.scale.set(1.3+f*6,.55+f*4,1)
+    }
+   }
+   const boost=!directional&&!pulse.visible&&!bubble.visible
    for(const o of trails)o.visible=boost
    if(boost){
     const length=(kind==='rush'?3.4:1.85)+sin(t*29)*.4

@@ -37,3 +37,18 @@ for(const id of [0,1]){
   assert.ok(car.boost>0&&car.driftGain>0)
  })
 }
+
+test('a brief neutral steering gap keeps a slide controllable without steering for the driver',()=>{
+ for(const id of [0,1])for(const wet of [0,1]){
+  const car=init(id,0,0)
+  car.v=45
+  for(let i=0;i<38;i++)drive(car,{gas:true,turn:1,hand:true},wet)
+  const peak=car.slip,heading=car.bearing
+  for(let i=0;i<10;i++)drive(car,{gas:true,turn:0,hand:true},wet)
+  assert.equal(car.bearing,heading)
+  assert.ok(car.slide&&car.slip>peak*.73&&car.slip<peak)
+  for(let i=0;i<30;i++)drive(car,{gas:true,turn:-1},wet)
+  assert.ok(Math.abs(car.slip)<peak*.42)
+  assert.equal(car.driftGrace,0)
+ }
+})

@@ -9,7 +9,7 @@ import {soundtrack} from './audio.js'
 import {raceway} from './raceway.js'
 import {world,worlds,vista as island,dusk,polar} from './worlds.js'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
-import {powers,useItem,updateItems,pickupField} from './drops.js'
+import {powers,useItem,updateItems,pickupField,targetsFor} from './drops.js'
 import {orbs,vehicleEffects} from './orbs.js'
 import {beginFinish,rollOut,filmFinish} from './finish.js'
 import {drawChart} from './atlas.js'
@@ -621,6 +621,7 @@ function recover(){
  let old=body
  reset(0,body.s)
  body.item=old.item;body.active=old.active;body.remaining=old.remaining;body.lastDrop=old.lastDrop;body.pickups=old.pickups
+ body.disrupted=old.disrupted;body.disruption=old.disruption
  body.pulsed=old.pulsed;body.immunity=old.immunity;body.shieldFlash=old.shieldFlash
  body.branch=old.branch;body.bearing=chase=pathHeading(body.s,body.branch);body.boost=old.boost
 }
@@ -652,8 +653,7 @@ function action(a){
   return startEvent(event,i)
  }
  if(a==='power'){
-  if(!mode&&!(race?.count>0)&&useItem(body,race?.net?[]:race?race.ai:pacers)){
-   if(race?.net&&body.active==='wave')online.pulse()
+  if(!mode&&!(race?.count>0)&&useItem(body,race?race.ai:pacers,race?.net?online.attack:null)){
    chime(true)
   }
   return
@@ -803,7 +803,14 @@ function hud(){
    slot.dataset.kind=kind;slot.style.setProperty('--glow',data.color)
    slot.firstElementChild.textContent=data.name
   }
-  label(slot.lastElementChild,body.shieldFlash?'Pulse blocked!':body.active?body.remaining.toFixed(1)+' s':'E / Tap · '+data.hint)
+  let hint=data.hint
+  if(body.item&&(kind==='prism'||kind==='wake')){
+   const targets=targetsFor(kind,body,race?race.ai:pacers)
+   if(!targets.length)hint=kind==='prism'?'No rival ahead':'No pursuer in range'
+   else if(targets.every(a=>a.active==='shield'))hint='Shielded'
+   else hint=kind==='prism'?'Lock · '+Math.ceil(delta(targets[0].s,body.s))+' m ahead':'Break draft · '+targets.length+' behind'
+  }
+  label(slot.lastElementChild,body.shieldFlash?'Blocked!':body.active?body.remaining.toFixed(1)+' s':'E / Tap · '+hint)
  }
  hide(place,!race);hide($('stats'),!race)
  if(race&&place.dataset.rank!==String(race.rank)){
@@ -833,6 +840,7 @@ function hud(){
  if(!draft.hidden)draft.style.setProperty('--charge',Math.round(body.draft*100)+'%')
  let notice=radio.nowPlaying()
  if(Math.abs(body.h)>1.77&&body.v>2)notice='Wrong way　·　R to recover'
+ else if(body.disrupted)notice=(body.disrupted==='prism'?'Nitro locked':'Draft broken')+' · '+body.disruption.toFixed(1)+' s'
  else if(body.pulsed>0)notice='Reef Pulse  ·  '+body.pulsed.toFixed(1)+' s'
  else if(body.pad>0)notice='Aero boost'
  else if(forks.some(([a])=>a-mod(body.s)>0&&a-mod(body.s)<94)&&body.v>0)notice='↖  Boost lane'
@@ -857,14 +865,14 @@ function driverTags(){
   if(!model.car.visible)continue
   const a=race.ai[race.net?onlineDrivers.get(model):i]
   const human=race.net&&!a.bot
-  if(!human&&!a.pulsed&&!a.active)continue
+  if(!human&&!a.pulsed&&!a.active&&!a.disrupted)continue
   tagPoint.copy(model.car.position);tagPoint.y+=2.25+a.lift
   tagPoint.applyMatrix4(cam.matrixWorldInverse)
   const distance=-tagPoint.z
   if(distance<1||distance>95)continue
   tagPoint.applyMatrix4(cam.projectionMatrix)
   if(abs(tagPoint.x)>1||abs(tagPoint.y)>1)continue
-  const effect=a.shieldFlash?'Blocked!':a.pulsed?'↓ Pulse':powers[a.active]?.name
+  const effect=a.shieldFlash?'Blocked!':a.pulsed?'↓ Pulse':a.disrupted==='prism'?'Nitro locked':a.disrupted==='wake'?'Draft broken':powers[a.active]?.name
   const text=human?online.nameFor(a.seat)+(effect?' · '+effect:''):effect
   const r=min(effect&&human?114:80,Math.ceil(c.measureText(text).width/2)+13)
   const x=clamp(Math.round((tagPoint.x+1)*w/2),r+2,w-r-2)
@@ -878,7 +886,7 @@ function driverTags(){
   const fill=c.createLinearGradient(0,y-11,0,y+11)
   fill.addColorStop(0,a.pulsed?'#efc4ff':'#69e4ff');fill.addColorStop(.48,a.pulsed?'#9447ee':'#087eb4')
   fill.addColorStop(.52,a.pulsed?'#4e169d':'#004877');fill.addColorStop(1,a.pulsed?'#bc55fc':'#009bc4')
-  c.fillStyle=fill;c.strokeStyle=effect?(a.pulsed?'#edcfff':powers[a.active]?.color||'#deffff'):'#deffff';c.lineWidth=effect?2.3:1.4
+  c.fillStyle=fill;c.strokeStyle=effect?(a.pulsed?'#edcfff':powers[a.disrupted||a.active]?.color||'#deffff'):'#deffff';c.lineWidth=effect?2.3:1.4
   c.beginPath();c.roundRect(x-r,y-11,2*r,22,11);c.fill();c.stroke()
   c.fillStyle='white';c.fillText(text,x,y+1,2*r-14)
  }
@@ -1006,7 +1014,7 @@ function frame(now){
   for(let rem=dt;rem>0&&(!mode||mode==='duelPause');rem-=step)tick(min(rem,step))
   if(race?.net)online.transmit()
   atmosphere(dt);render(dt)
-  if(!mode&&race&&(race.net||race.ai.some(a=>a.pulsed||a.active)))driverTags()
+  if(!mode&&race&&(race.net||race.ai.some(a=>a.pulsed||a.active||a.disrupted)))driverTags()
   if(!mode)hud()
   if(!mode||mode==='finish')radio.update(body,input,race?race.ai:pacers,wet,mode==='finish')
   if(!$('loader').hidden)$('loader').hidden=true

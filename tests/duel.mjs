@@ -368,14 +368,14 @@ test('lost seat requests retry on the same link and lobby disconnects recover on
  const {hooks,c}=peers[0]
  const roster=seats()
  roster[0].bot=roster[1].bot=false
- hooks.message(c,{type:'lobby',version:6,roster,seat:1})
+ hooks.message(c,{type:'lobby',version:7,roster,seat:1})
  t.mock.timers.tick(5000)
  assert(!room.connecting)
  assert.equal(sent.length,2)
  hooks.leave(c)
  assert.equal(peers.length,2)
  assert(room.connecting)
- hooks.message(c,{type:'lobby',version:6,roster,seat:1})
+ hooks.message(c,{type:'lobby',version:7,roster,seat:1})
  assert(room.connecting)
  peers[1].hooks.leave(peers[1].c)
  assert.match(room.panel(),/duel-retry/)

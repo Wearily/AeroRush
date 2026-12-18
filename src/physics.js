@@ -165,6 +165,7 @@ export function collision(b,a,previousS,previousX){
 // A narrow wake behind another moving car builds speed. Its benefit fades
 // progressively as the following car pulls out to pass.
 export function slipstream(b,pack,dt){
+ if(b.disrupted==='wake'){b.draft=b.tow=0;return}
  let wake=0
  if(b.v>16&&abs(b.h)<.42&&!b.finished){
   const x=lane(b),current=b.active==='current',range=current?83:48
@@ -203,6 +204,10 @@ export function suspension(b,dt){
  b.cameraBank=ease(b.cameraBank??roll,roll,4,dt)
 }
 export function tickPulse(b,dt){
+ if(b.disrupted){
+  b.disruption=max(0,b.disruption-dt)
+  if(!b.disruption)b.disrupted=null
+ }
  if(b.pulsed)b.pulsed=max(0,b.pulsed-dt)
  if(b.immunity)b.immunity=max(0,b.immunity-dt)
 }
@@ -210,11 +215,12 @@ export const pulseDrag=b=>b.pulsed>0&&b.v>32?12:0
 export function drive(b,c,wet,dt=step){
  const car=cars[b.id],speed=abs(b.v),turn=clamp(c.turn||0,-1,1),dir=Math.sign(b.v)
  b.steer=turn?ease(b.steer,turn,b.steer*turn<0?24:13-speed*.052,dt):0
- b.nitro=!!(c.boost&&c.gas&&!c.brake&&b.v>4&&b.boost>.005)
+ const boost=c.boost&&b.disrupted!=='prism'
+ b.nitro=!!(boost&&c.gas&&!c.brake&&b.v>4&&b.boost>.005)
  const orchid=b.active==='orchid',current=b.active==='current'
  const before=b.boost
  const recharge=b.slide?(orchid?.84:.37):.078+.23*b.draft
- b.boost=b.active==='solar'?1:clamp(b.boost+dt*(b.nitro?-.34:c.boost?0:recharge),0,1)
+ b.boost=b.active==='solar'?1:clamp(b.boost+dt*(b.nitro?-.34:boost?0:recharge),0,1)
  // Count only charge actually deposited by the slide, before any pad bonus.
  b.driftCharging=b.slide&&b.active!=='solar'&&b.boost>before
  if(b.slide){
@@ -228,7 +234,12 @@ export function drive(b,c,wet,dt=step){
  // Ease rear grip back in after releasing the handbrake. Throttle holds
  // the tail out longer, while lifting or braking settles it sooner.
  const entry=hand&&b.lift<.04&&abs(turn)>.06
- b.drift=ease(b.drift,entry?clamp((speed-12)/11,0,1):0,entry?13:c.brake?12:c.gas?3.7:7,dt)
+ // Let the driver cross neutral briefly while feathering a slide.
+ // Only retain slip, never the steering input or heading rate.
+ if(entry&&b.slide)b.driftGrace=.10
+ else b.driftGrace=hand&&b.slide&&!c.brake&&b.lift<.04?max(0,(b.driftGrace||0)-dt):0
+ const feather=b.driftGrace>0&&abs(turn)<=.06
+ b.drift=ease(b.drift,entry?clamp((speed-12)/11,0,1):0,entry?13:feather?1.6:c.brake?12:c.gas?3.7:7,dt)
  if(b.drift<.001)b.drift=0
  const contact=b.lift>.012?.14:clamp(1-b.travel*2.3,.82,1.09)
  const grip=(leaf?1.37:1-wet*.15)*car.grip*contact
@@ -264,7 +275,7 @@ export function drive(b,c,wet,dt=step){
  const rolling=clamp(b.yaw*speed*.00078,-.045,.045)
  if(b.drift||b.slide){
   const goal=counter?0:rolling+(angle*b.steer-rolling)*b.drift
-  const wanted=(goal-b.slip)*(counter?10:hand?6:leaf?12:7)
+  const wanted=(goal-b.slip)*(counter?10.5:feather?2.5:hand?6:leaf?12:7)
   // Bound the change in travel direction by the grip still available.
   // In particular, never kick the car outward on the first steering tap.
   const gripRate=limitYaw*(1-.19*b.drift)+max(0,12-speed)*.4

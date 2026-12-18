@@ -78,12 +78,12 @@ test('guest, host and bot pulses hit the same seats even when the guest has stal
  const bot=host.race.ai.find(a=>a.bot),shield=host.race.ai.find(a=>a.bot&&a!==bot)
  const remote=host.race.ai.find(a=>!a.bot)
  function reset(){
-  for(const a of [host.body,guest.body,...host.race.ai])Object.assign(a,{v:60,active:null,pulsed:0,immunity:0})
+  for(const a of [host.body,guest.body,...host.race.ai])Object.assign(a,{v:60,active:null,pulsed:0,immunity:0,disrupted:null,disruption:0,shieldFlash:0})
   Object.assign(shield,{active:'shield',remaining:5})
  }
  reset()
  guest.body.s=10;remote.s=0;bot.s=82
- guest.room.pulse()
+ guest.room.attack(null,'wave')
  await flush()
  assert.equal(guest.body.v,60)
  assert.equal(host.body.v,39)
@@ -92,7 +92,7 @@ test('guest, host and bot pulses hit the same seats even when the guest has stal
  reset()
  bot.s=30
  guest.race.ai.forEach(a=>a.s=500)
- host.room.pulse()
+ host.room.attack(null,'wave')
  await flush()
  assert.equal(guest.body.v,39)
  assert.equal(bot.v,39)
@@ -118,6 +118,26 @@ test('guest, host and bot pulses hit the same seats even when the guest has stal
   assert.ok(!car.pulsed)
   assert.ok(car.v>=59)
  }
+ reset()
+ Object.assign(host.body,{s:100,x:0})
+ Object.assign(remote,{s:80,x:0})
+ Object.assign(guest.body,{s:80,x:0,item:'prism'})
+ for(const a of host.race.ai)if(a.bot)a.s=270
+ useItem(guest.body,[],guest.room.attack)
+ await flush()
+ assert.equal(host.body.disrupted,'prism')
+ host.body.item='wake'
+ useItem(host.body,[],host.room.attack)
+ await flush()
+ assert.equal(guest.body.disrupted,'wake')
+ assert.equal(guest.body.v,51)
+ reset()
+ Object.assign(guest.body,{active:'shield',remaining:5})
+ Object.assign(bot,{s:94,x:0,item:'wake',wait:1,planIn:0})
+ host.room.advance(host.body,step,.2)
+ await flush()
+ assert.equal(bot.active,'wake')
+ assert.ok(guest.body.shieldFlash>0&&!guest.body.disrupted)
 })
 
 test('Bubble Shield blocks hostile hits for its lifetime and then expires',()=>{
